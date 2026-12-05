@@ -3,6 +3,7 @@ import { EditorState } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import { escapeHtml, pathFromFileUrl } from "@pupitre/utils";
 import DOMPurify from "dompurify";
+import { Option } from "effect";
 import { alertTitles, alertType } from "./alerts";
 import { fencedText } from "./block-text";
 import { codeHtml } from "./code-html";
@@ -321,7 +322,7 @@ async function alertBody(ctx: ExportContext, paragraph: SyntaxNode): Promise<str
 
 /** The alert a quote opens with, if it opens with one. */
 function quoteAlert(ctx: ExportContext, paragraph: SyntaxNode | undefined) {
-  if (paragraph?.name !== "Paragraph") return undefined;
+  if (paragraph?.name !== "Paragraph") return Option.none();
   const line = ctx.state.doc.lineAt(paragraph.from);
   return alertType(ctx.state.sliceDoc(paragraph.from, line.to));
 }
@@ -331,14 +332,14 @@ async function quoteBlock(ctx: ExportContext, quote: SyntaxNode, depth: number):
   const first = blocks[0];
   const titles = ctx.state.facet(alertTitles);
   const type = quoteAlert(ctx, first);
-  if (type === undefined || titles === undefined || first === undefined) {
+  if (Option.isNone(type) || titles === undefined || first === undefined) {
     return `<blockquote class="md-quote">\n${await renderBlocks(ctx, blocks, depth)}\n</blockquote>`;
   }
   // The marker line reads as the title; the rest of the quote, and of that paragraph, follows it
   const body = await alertBody(ctx, first);
   const rest = await renderBlocks(ctx, blocks.slice(1), depth);
-  const title = `<p class="md-alert-title">${escapeHtml(titles[type])}</p>`;
-  return `<blockquote class="md-quote md-alert" data-alert="${type}">${title}${body}${rest}</blockquote>`;
+  const title = `<p class="md-alert-title">${escapeHtml(titles[type.value])}</p>`;
+  return `<blockquote class="md-quote md-alert" data-alert="${type.value}">${title}${body}${rest}</blockquote>`;
 }
 
 async function headingBlock(ctx: ExportContext, block: SyntaxNode, level: string): Promise<string> {
@@ -428,15 +429,9 @@ async function renderBlock(ctx: ExportContext, block: SyntaxNode, depth: number)
       const source = state.sliceDoc(block.from, block.to);
       const picture = parseImageTag(source);
       // A block that holds one picture is the tag a resize writes, not raw HTML to sanitize
-      if (picture) {
-        return imageHtml(
-          ctx,
-          resolveUrl(state, picture.src),
-          picture.alt,
-          picture.title,
-          picture,
-          true,
-        );
+      if (Option.isSome(picture)) {
+        const tag = picture.value;
+        return imageHtml(ctx, resolveUrl(state, tag.src), tag.alt, tag.title, tag, true);
       }
       return isRenderableHtml(source)
         ? `<div class="md-html-block">${await htmlBlockHtml(ctx, source)}</div>`

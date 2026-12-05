@@ -1,4 +1,5 @@
 import { Facet } from "@codemirror/state";
+import { Option } from "effect";
 
 /**
  * GitHub alerts: a quote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or
@@ -34,7 +35,7 @@ function isAlertType(value: string | undefined): value is AlertType {
 }
 
 /** The alert type of a quote's first line of text, if it is an alert marker. */
-export function alertType(firstLine: string): AlertType | undefined {
+export function alertType(firstLine: string): Option.Option<AlertType> {
   const type = ALERT_MARKER.exec(firstLine)?.[1]?.toLowerCase();
-  return isAlertType(type) ? type : undefined;
+  return isAlertType(type) ? Option.some(type) : Option.none();
 }

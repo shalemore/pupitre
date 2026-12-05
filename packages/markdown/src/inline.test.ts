@@ -1,3 +1,4 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { hasVisibleContent, inlineItems, inlineNodeClass } from "./inline";
 import { firstNode, markdownState } from "./testing";
@@ -24,12 +25,12 @@ describe("paragraph content", () => {
 
 describe("inlineNodeClass", () => {
   it("names the class the preview styles an inline node with", () => {
-    expect(inlineNodeClass("StrongEmphasis")).toBe("md-strong");
-    expect(inlineNodeClass("InlineCode")).toBe("md-code");
-    expect(inlineNodeClass("Link")).toBe("md-link");
+    expect(inlineNodeClass("StrongEmphasis")).toEqual(Option.some("md-strong"));
+    expect(inlineNodeClass("InlineCode")).toEqual(Option.some("md-code"));
+    expect(inlineNodeClass("Link")).toEqual(Option.some("md-link"));
   });
 
   it("returns nothing for a node no rule styles", () => {
-    expect(inlineNodeClass("Paragraph")).toBeUndefined();
+    expect(inlineNodeClass("Paragraph")).toEqual(Option.none());
   });
 });

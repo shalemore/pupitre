@@ -1,5 +1,6 @@
 import type { EditorState } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
+import { Match, Option } from "effect";
 import { autolinkDestination } from "./autolink-destination";
 import { emojiFor } from "./emoji";
 import { formattingTagClass, htmlTag, isFormattingTag } from "./html";
@@ -53,21 +54,15 @@ export type InlineImage = Extract<InlineItem, { type: "image" }>;
  */
 export function hasVisibleContent(items: readonly InlineItem[]): boolean {
   for (const item of items) {
-    switch (item.type) {
-      case "text":
-        if (item.text.trim() !== "") return true;
-        break;
-      case "anchor":
-      case "element":
-      case "link":
-        if (hasVisibleContent(item.children)) return true;
-        break;
-      case "break":
-      case "image":
-      case "math":
-      case "footnote":
-        return true;
-    }
+    const visible = Match.value(item).pipe(
+      Match.discriminator("type")("text", (text) => text.text.trim() !== ""),
+      Match.discriminator("type")("anchor", "element", "link", (node) =>
+        hasVisibleContent(node.children),
+      ),
+      Match.discriminator("type")("break", "image", "math", "footnote", () => true),
+      Match.exhaustive,
+    );
+    if (visible) return true;
   }
   return false;
 }
@@ -93,8 +88,8 @@ function isInlineNode(name: string): name is InlineNode {
 }
 
 /** The classes the live preview puts on an inline node, or none for a node no rule styles. */
-export function inlineNodeClass(name: string): string | undefined {
-  return isInlineNode(name) ? INLINE_CLASSES[name] : undefined;
+export function inlineNodeClass(name: string): Option.Option<string> {
+  return isInlineNode(name) ? Option.some(INLINE_CLASSES[name]) : Option.none();
 }
 
 const ELEMENT_TAGS: Record<string, { tag: string; class: string }> = {
@@ -201,7 +196,11 @@ export function inlineItems(
       case "Link": {
         const url = child.getChild("URL");
         const href =
-          url !== null ? text(url.from, url.to) : referenceTarget(state, child, start, end)?.href;
+          url !== null
+            ? text(url.from, url.to)
+            : Option.getOrUndefined(
+                Option.map(referenceTarget(state, child, start, end), (found) => found.href),
+              );
         // A bracketed run that resolves to nothing is not a link: CommonMark keeps its brackets
         // and its content as written, so inline HTML inside it still reaches the page
         if (href === undefined) {
@@ -223,20 +222,20 @@ export function inlineItems(
       }
       case "Image": {
         const image = imageOf(state, child);
-        if (image === undefined) {
+        if (Option.isNone(image)) {
           // Without a destination there is no picture; CommonMark leaves the source as text
           push({ type: "text", text: text(child.from, child.to) });
           break;
         }
         push({
           type: "image",
-          src: resolveUrl(state, image.src),
-          alt: image.alt,
-          title: image.title,
-          width: image.width,
-          alignment: image.alignment,
-          from: image.from,
-          to: image.to,
+          src: resolveUrl(state, image.value.src),
+          alt: image.value.alt,
+          title: image.value.title,
+          width: image.value.width,
+          alignment: image.value.alignment,
+          from: image.value.from,
+          to: image.value.to,
         });
         break;
       }
@@ -245,7 +244,7 @@ export function inlineItems(
         break;
       case "Emoji": {
         const source = text(child.from, child.to);
-        push({ type: "text", text: emojiFor(source) ?? source });
+        push({ type: "text", text: Option.getOrElse(emojiFor(source), () => source) });
         break;
       }
       // A comment is source the reader never sees, in the page as in the preview
@@ -260,30 +259,33 @@ export function inlineItems(
       case "HTMLTag": {
         const source = text(child.from, child.to);
         const picture = parseImageTag(source);
-        if (picture) {
+        if (Option.isSome(picture)) {
           push({
             type: "image",
-            src: resolveUrl(state, picture.src),
-            alt: picture.alt,
-            title: picture.title,
-            width: picture.width,
-            alignment: picture.alignment,
+            src: resolveUrl(state, picture.value.src),
+            alt: picture.value.alt,
+            title: picture.value.title,
+            width: picture.value.width,
+            alignment: picture.value.alignment,
             from: child.from,
             to: child.to,
           });
           break;
         }
         const tag = htmlTag(source);
-        if (tag?.name === "br") push({ type: "break" });
-        // An anchor is a target the page keeps even when it shows nothing, as in `<a id="x"></a>`
-        else if (tag?.name === "a" && !tag.closing) {
+        if (Option.isNone(tag)) break;
+        const written = tag.value;
+        if (written.name === "br") {
+          push({ type: "break" });
+        } else if (written.name === "a" && !written.closing) {
+          // An anchor is a target the page keeps even when it shows nothing, as in `<a id="x"></a>`
           stack.push({ tag: "a", items: [], attributes: anchorAttributes(source) });
-        } else if (tag?.name === "a" && stack.length > 1 && stack.at(-1)?.tag === "a") {
+        } else if (written.name === "a" && stack.length > 1 && stack.at(-1)?.tag === "a") {
           const anchor = stack.pop();
           if (anchor) push(anchorItem(anchor));
-        } else if (tag && isFormattingTag(tag.name) && !tag.closing)
-          stack.push({ tag: tag.name, items: [] });
-        else if (tag?.closing && stack.length > 1 && stack.at(-1)?.tag === tag.name) {
+        } else if (isFormattingTag(written.name) && !written.closing) {
+          stack.push({ tag: written.name, items: [] });
+        } else if (written.closing && stack.length > 1 && stack.at(-1)?.tag === written.name) {
           const element = stack.pop();
           if (element) {
             push({

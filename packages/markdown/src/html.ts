@@ -1,5 +1,6 @@
 import type { EditorState } from "@codemirror/state";
 import type { Config } from "dompurify";
+import { Option } from "effect";
 
 /**
  * Raw HTML in Markdown, read as syntax: inline formatting elements such as `<kbd>Ctrl</kbd>`,
@@ -46,10 +47,11 @@ export function formattingTagClass(name: string): string {
 }
 
 /** The name of an inline HTML tag such as `<kbd>` or `</kbd>`, and whether it closes. */
-export function htmlTag(source: string): { name: string; closing: boolean } | undefined {
+export function htmlTag(source: string): Option.Option<{ name: string; closing: boolean }> {
   const match = /^<(\/?)([a-z][a-z0-9]*)\b[^>]*>$/i.exec(source);
   const name = match?.[2]?.toLowerCase();
-  return name ? { name, closing: match?.[1] === "/" } : undefined;
+  if (name === undefined) return Option.none();
+  return Option.some({ name, closing: match?.[1] === "/" });
 }
 
 export function isFormattingTag(name: string): boolean {
@@ -75,19 +77,19 @@ export interface OpeningTag {
   from: number;
 }
 
-export function openingTagAt(state: EditorState, at: number): OpeningTag | undefined {
+export function openingTagAt(state: EditorState, at: number): Option.Option<OpeningTag> {
   const line = state.doc.lineAt(at);
   const text = state.sliceDoc(line.from, at);
   const match = OPENING_TAG.exec(text);
   const name = match?.[1]?.toLowerCase();
   const rest = match?.[2] ?? "";
-  if (match === null || name === undefined) return undefined;
+  if (match === null || name === undefined) return Option.none();
   // A tag written right after `](` is the angle-bracket destination of a link or an image
-  if (text[match.index - 1] === "(" && text[match.index - 2] === "]") return undefined;
-  if (text.endsWith("/")) return undefined;
+  if (text[match.index - 1] === "(" && text[match.index - 2] === "]") return Option.none();
+  if (text.endsWith("/")) return Option.none();
   // A Markdown autolink is written like a tag: <scheme:…> or <user@host>
-  if (rest.startsWith(":") || (!/^\s/.test(rest) && rest.includes("@"))) return undefined;
-  return { name, from: line.from + match.index };
+  if (rest.startsWith(":") || (!/^\s/.test(rest) && rest.includes("@"))) return Option.none();
+  return Option.some({ name, from: line.from + match.index });
 }
 
 /** The heading levels a document styles, from the theme's h1 to its h6. */

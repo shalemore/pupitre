@@ -3,6 +3,7 @@ import { type EditorState, Facet } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { decodeUriPart, escapeHtml, imageExtensionFor, pathFromFileUrl } from "@pupitre/utils";
+import { Option } from "effect";
 import { referenceTarget } from "./references";
 
 /** file:// URL of the document's folder, to resolve relative image paths; undefined if unsaved. */
@@ -32,15 +33,15 @@ function imageSource(destination: string): string {
 
 /**
  * The folder of the document on disk, read from the file:// address its relative paths resolve
- * against; undefined while the document has no file, or in a window that has no file system.
+ * against; none while the document has no file, or in a window that has no file system.
  */
-export function documentFolder(state: EditorState): string | undefined {
+export function documentFolder(state: EditorState): Option.Option<string> {
   const base = state.facet(documentBaseUrl);
-  if (base === undefined || !URL.canParse(base)) return undefined;
+  if (base === undefined || !URL.canParse(base)) return Option.none();
   const url = new URL(base);
-  if (url.protocol !== "file:") return undefined;
+  if (url.protocol !== "file:") return Option.none();
   const folder = pathFromFileUrl(url).replace(/\/+$/, "");
-  return folder === "" ? "/" : folder;
+  return Option.some(folder === "" ? "/" : folder);
 }
 
 /** Where the picture of an image address is: a file of this machine, or a page of the web. */
@@ -57,22 +58,25 @@ const OTHER_ADDRESS = /^[a-z][a-z0-9+.-]*:/i;
 const ABSOLUTE_PATH = /^(?:[a-z]:[\\/]|[\\/])/i;
 
 /**
- * Where the address of a picture points, read against the document's `folder`. undefined for an
+ * Where the address of a picture points, read against the document's `folder`. none for an
  * address no file action can reach, such as the data: of a picture pasted into a document that has
  * no file yet.
  */
-export function imageOrigin(folder: string, src: string): ImageOrigin | undefined {
-  if (WEB_ADDRESS.test(src)) return { kind: "remote", url: src };
+export function imageOrigin(folder: string, src: string): Option.Option<ImageOrigin> {
+  if (WEB_ADDRESS.test(src)) return Option.some({ kind: "remote", url: src });
   if (FILE_ADDRESS.test(src)) {
-    if (!URL.canParse(src)) return undefined;
+    if (!URL.canParse(src)) return Option.none();
     const url = new URL(src);
-    if (url.protocol !== "file:") return undefined;
-    return { kind: "file", path: pathFromFileUrl(url) };
+    if (url.protocol !== "file:") return Option.none();
+    return Option.some({ kind: "file", path: pathFromFileUrl(url) });
   }
   // Any other scheme names something other than a picture this machine holds
-  if (OTHER_ADDRESS.test(src) && !ABSOLUTE_PATH.test(src)) return undefined;
+  if (OTHER_ADDRESS.test(src) && !ABSOLUTE_PATH.test(src)) return Option.none();
   const path = src.split("/").map(decodeUriPart).join("/");
-  return { kind: "file", path: ABSOLUTE_PATH.test(src) ? path : `${folder}/${path}` };
+  return Option.some({
+    kind: "file",
+    path: ABSOLUTE_PATH.test(src) ? path : `${folder}/${path}`,
+  });
 }
 
 function pathSegments(path: string): string[] {
@@ -141,11 +145,11 @@ function base64Bytes(payload: string): Uint8Array {
 
 /**
  * The file a data: image carries, named after its alt text and its type, so it can be saved beside
- * the document. undefined when the address is not a data: URL or its bytes cannot be read.
+ * the document. none when the address is not a data: URL or its bytes cannot be read.
  */
-export function dataImageFile(src: string, alt: string): File | undefined {
+export function dataImageFile(src: string, alt: string): Option.Option<File> {
   const header = /^data:([^,]*),(.*)$/s.exec(src);
-  if (!header) return undefined;
+  if (!header) return Option.none();
   const [type = "application/octet-stream", ...parameters] = (header[1] ?? "").split(";");
   const payload = header[2] ?? "";
   let bytes: Uint8Array;
@@ -154,10 +158,12 @@ export function dataImageFile(src: string, alt: string): File | undefined {
       ? base64Bytes(payload)
       : new TextEncoder().encode(decodeURIComponent(payload));
   } catch {
-    return undefined;
+    return Option.none();
   }
   const extension = imageExtensionFor(type) ?? "";
-  return new File([bytes.slice()], `${alt === "" ? "image" : alt}${extension}`, { type });
+  return Option.some(
+    new File([bytes.slice()], `${alt === "" ? "image" : alt}${extension}`, { type }),
+  );
 }
 
 /**
@@ -216,7 +222,7 @@ const STYLE_DECLARATION = /(?:^|[;\s])([a-z-]+)\s*:\s*([^;]*)/gi;
  * text direction puts it, one that fills its line is aligned by the margins alone. Left is the start
  * edge, so the same declaration puts the picture on the right in a right-to-left document.
  */
-function alignmentOfStyle(style: string): ImageAlignment | undefined {
+function alignmentOfStyle(style: string): Option.Option<ImageAlignment> {
   let start: string | undefined;
   let end: string | undefined;
   for (const [, property, value] of style.matchAll(STYLE_DECLARATION)) {
@@ -239,37 +245,37 @@ function alignmentOfStyle(style: string): ImageAlignment | undefined {
         break;
     }
   }
-  if (start === "auto" && end === "auto") return "center";
-  if (start === "auto") return "right";
-  if (end === "auto") return "left";
-  return undefined;
+  if (start === "auto" && end === "auto") return Option.some("center");
+  if (start === "auto") return Option.some("right");
+  if (end === "auto") return Option.some("left");
+  return Option.none();
 }
 
 /** A width as an image tag writes it: whole pixels, with the unit left out. */
 const WIDTH_ATTRIBUTE = /^(\d+)(?:px)?$/;
 
 /**
- * The picture an inline `<img>` tag draws, read from the tag as the Markdown wrote it; undefined for
+ * The picture an inline `<img>` tag draws, read from the tag as the Markdown wrote it; none for
  * any other tag, which stays source. The source has to hold that one tag: a line that starts with
  * one and goes on is HTML in the document, not a picture. Attributes a resize does not write are
  * left to the browser.
  */
-export function parseImageTag(source: string): TaggedImage | undefined {
-  if (!/^\s*<img\b[^>]*>\s*$/i.test(source)) return undefined;
+export function parseImageTag(source: string): Option.Option<TaggedImage> {
+  if (!/^\s*<img\b[^>]*>\s*$/i.test(source)) return Option.none();
   const attributes = new Map<string, string>();
   for (const [, name, quoted, single, bare] of source.matchAll(TAG_ATTRIBUTE)) {
     if (name) attributes.set(name.toLowerCase(), attributeText(quoted ?? single ?? bare ?? ""));
   }
   const src = attributes.get("src");
-  if (src === undefined) return undefined;
+  if (src === undefined) return Option.none();
   const width = WIDTH_ATTRIBUTE.exec(attributes.get("width") ?? "")?.[1];
-  return {
+  return Option.some({
     src,
     alt: attributes.get("alt") ?? "",
     title: attributes.get("title") ?? "",
     width: width === undefined ? undefined : Number.parseInt(width, 10),
-    alignment: alignmentOfStyle(attributes.get("style") ?? ""),
-  };
+    alignment: Option.getOrUndefined(alignmentOfStyle(attributes.get("style") ?? "")),
+  });
 }
 
 /** The title of a Markdown image, whose node keeps the quotes it was written with. */
@@ -279,46 +285,56 @@ function titleText(source: string): string {
 }
 
 /** The picture a Markdown image node draws, its reference resolved to the definition it names. */
-function markdownImage(state: EditorState, node: SyntaxNode): DocumentImage | undefined {
+function markdownImage(state: EditorState, node: SyntaxNode): Option.Option<DocumentImage> {
   const [open, close] = node.getChildren("LinkMark");
-  if (!open || !close) return undefined;
+  if (!open || !close) return Option.none();
   const url = node.getChild("URL");
-  const definition = url === null ? referenceTarget(state, node, open.to, close.from) : undefined;
-  const src = url === null ? definition?.href : state.sliceDoc(url.from, url.to);
-  if (src === undefined) return undefined;
+  const definition =
+    url === null ? referenceTarget(state, node, open.to, close.from) : Option.none();
+  const source =
+    url === null
+      ? Option.getOrUndefined(Option.map(definition, (found) => found.href))
+      : state.sliceDoc(url.from, url.to);
+  if (source === undefined) return Option.none();
   const title = node.getChild("LinkTitle");
-  return {
+  return Option.some({
     from: node.from,
     to: node.to,
-    src: imageSource(src),
+    src: imageSource(source),
     alt: state.sliceDoc(open.to, close.from),
     title:
-      title !== null ? titleText(state.sliceDoc(title.from, title.to)) : (definition?.title ?? ""),
+      title !== null
+        ? titleText(state.sliceDoc(title.from, title.to))
+        : Option.match(definition, {
+            onNone: () => "",
+            onSome: (found) => found.title,
+          }),
     width: undefined,
     alignment: undefined,
-  };
+  });
 }
 
 /** The picture a syntax node draws: a `![alt](src)` image, or an `<img>` tag, inline or on a line of its own. */
-export function imageOf(state: EditorState, node: SyntaxNode): DocumentImage | undefined {
+export function imageOf(state: EditorState, node: SyntaxNode): Option.Option<DocumentImage> {
   if (node.name === "Image") return markdownImage(state, node);
-  if (node.name !== "HTMLTag" && node.name !== "HTMLBlock") return undefined;
-  const image = parseImageTag(state.sliceDoc(node.from, node.to));
-  return image && { ...image, from: node.from, to: node.to };
+  if (node.name !== "HTMLTag" && node.name !== "HTMLBlock") return Option.none();
+  return Option.map(parseImageTag(state.sliceDoc(node.from, node.to)), (image) => ({
+    ...image,
+    from: node.from,
+    to: node.to,
+  }));
 }
 
 /** The first picture whose source lies between `from` and `to`. */
-function findImage(state: EditorState, from: number, to: number): DocumentImage | undefined {
-  let found: DocumentImage | undefined;
+function findImage(state: EditorState, from: number, to: number): Option.Option<DocumentImage> {
+  let found = Option.none<DocumentImage>();
   syntaxTree(state).iterate({
     from,
     to,
     enter: (node) => {
-      if (found) return false;
-      const image = imageOf(state, node.node);
-      if (!image) return undefined;
-      found = image;
-      return false;
+      if (Option.isSome(found)) return false;
+      found = imageOf(state, node.node);
+      return Option.isSome(found) ? false : undefined;
     },
   });
   return found;
@@ -328,7 +344,7 @@ function findImage(state: EditorState, from: number, to: number): DocumentImage 
  * The picture the widget that replaced its source stands for. The widget holds the place its source
  * begins, which is the picture itself unless a marker of a quote or a list comes first on the line.
  */
-export function imageAt(state: EditorState, pos: number): DocumentImage | undefined {
+export function imageAt(state: EditorState, pos: number): Option.Option<DocumentImage> {
   const line = state.doc.lineAt(pos);
   return findImage(state, pos, line.to);
 }
@@ -337,7 +353,11 @@ export function imageAt(state: EditorState, pos: number): DocumentImage | undefi
  * The first picture whose source lies in the range. A widget such as a table cell knows the range
  * it renders, so it can offer the picture menu without asking where a pointer maps in the text.
  */
-export function imageIn(state: EditorState, from: number, to: number): DocumentImage | undefined {
+export function imageIn(
+  state: EditorState,
+  from: number,
+  to: number,
+): Option.Option<DocumentImage> {
   return findImage(state, from, to);
 }
 
@@ -345,21 +365,21 @@ export function imageIn(state: EditorState, from: number, to: number): DocumentI
 function tagAttributeRange(
   source: string,
   attribute: string,
-): { from: number; to: number } | undefined {
+): Option.Option<{ from: number; to: number }> {
   for (const match of source.matchAll(TAG_ATTRIBUTE)) {
     if (match[1]?.toLowerCase() !== attribute) continue;
     const quoted = match[2] ?? match[3];
     const value = quoted ?? match[4];
-    if (value === undefined) return undefined;
+    if (value === undefined) return Option.none();
     // The match ends right after the value, so the range counts back from there
     const end = (match.index ?? 0) + match[0].length - (quoted === undefined ? 0 : 1);
-    return { from: end - value.length, to: end };
+    return Option.some({ from: end - value.length, to: end });
   }
-  return undefined;
+  return Option.none();
 }
 
 /** The range of the value of the src attribute of the `<img>` tag written as `source`. */
-function tagAddressRange(source: string): { from: number; to: number } | undefined {
+function tagAddressRange(source: string): Option.Option<{ from: number; to: number }> {
   return tagAttributeRange(source, "src");
 }
 
@@ -370,39 +390,43 @@ function tagAddressRange(source: string): { from: number; to: number } | undefin
 export function altRange(
   state: EditorState,
   image: DocumentImage,
-): { from: number; to: number } | undefined {
+): Option.Option<{ from: number; to: number }> {
   if (state.sliceDoc(image.from, image.from + 2) === "![") {
-    return { from: image.from + 2, to: image.from + 2 + image.alt.length };
+    return Option.some({ from: image.from + 2, to: image.from + 2 + image.alt.length });
   }
-  const range = tagAttributeRange(state.sliceDoc(image.from, image.to), "alt");
-  return range && { from: image.from + range.from, to: image.from + range.to };
+  return Option.map(tagAttributeRange(state.sliceDoc(image.from, image.to), "alt"), (range) => ({
+    from: image.from + range.from,
+    to: image.from + range.to,
+  }));
 }
 
 /**
  * The range the address of `image` covers: the destination of a Markdown image, or the value of the
- * src attribute of an inline `<img>` tag. undefined once the text there is no longer the picture.
+ * src attribute of an inline `<img>` tag. none once the text there is no longer the picture.
  */
 export function addressRange(
   state: EditorState,
   image: DocumentImage,
-): { from: number; to: number } | undefined {
-  if (image.to > state.doc.length) return undefined;
-  let range: { from: number; to: number } | undefined;
+): Option.Option<{ from: number; to: number }> {
+  if (image.to > state.doc.length) return Option.none();
+  let range = Option.none<{ from: number; to: number }>();
   syntaxTree(state).iterate({
     from: image.from,
     to: image.to,
     enter: (node) => {
-      if (range !== undefined) return false;
+      if (Option.isSome(range)) return false;
       if (node.name === "URL" && node.node.parent?.name === "Image") {
-        range = { from: node.from, to: node.to };
+        range = Option.some({ from: node.from, to: node.to });
         return false;
       }
       return undefined;
     },
   });
-  if (range !== undefined) return range;
-  const tag = tagAddressRange(state.sliceDoc(image.from, image.to));
-  return tag && { from: image.from + tag.from, to: image.from + tag.to };
+  if (Option.isSome(range)) return range;
+  return Option.map(tagAddressRange(state.sliceDoc(image.from, image.to)), (tag) => ({
+    from: image.from + tag.from,
+    to: image.from + tag.to,
+  }));
 }
 
 /**
@@ -411,9 +435,9 @@ export function addressRange(
  */
 export function relinkImage(view: EditorView, image: DocumentImage, src: string): void {
   const range = addressRange(view.state, image);
-  if (range === undefined || view.state.sliceDoc(range.from, range.to) === src) return;
+  if (Option.isNone(range) || view.state.sliceDoc(range.value.from, range.value.to) === src) return;
   view.dispatch({
-    changes: { from: range.from, to: range.to, insert: src },
+    changes: { from: range.value.from, to: range.value.to, insert: src },
     userEvent: "input.format",
   });
 }

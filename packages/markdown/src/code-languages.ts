@@ -1,5 +1,6 @@
 import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
+import { Option } from "effect";
 
 /**
  * Grammars whose names and aliases all hold a space cannot be named by a fence info string, which
@@ -32,9 +33,9 @@ export const codeLanguages: readonly LanguageDescription[] = languages.map((lang
 
 /**
  * The grammar a file is written in, from its name and extension: `notes.ts` is TypeScript and a
- * `Dockerfile` is the Docker language, while a name no grammar knows gives undefined.
+ * `Dockerfile` is the Docker language, while a name no grammar knows gives none.
  */
-export function codeLanguageFor(path: string): LanguageDescription | undefined {
+export function codeLanguageFor(path: string): Option.Option<LanguageDescription> {
   const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
-  return LanguageDescription.matchFilename(codeLanguages, name) ?? undefined;
+  return Option.fromNullishOr(LanguageDescription.matchFilename(codeLanguages, name));
 }

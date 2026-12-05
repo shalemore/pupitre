@@ -1,4 +1,5 @@
 import { LanguageDescription } from "@codemirror/language";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { codeLanguageFor, codeLanguages } from "./code-languages";
 
@@ -33,15 +34,21 @@ describe("codeLanguages", () => {
 
 describe("codeLanguageFor", () => {
   it("finds the grammar of a file by its extension", () => {
-    expect(codeLanguageFor("D:/notes/script.ts")?.name).toBe("TypeScript");
-    expect(codeLanguageFor("/home/me/page.css")?.name).toBe("CSS");
+    expect(Option.map(codeLanguageFor("D:/notes/script.ts"), (language) => language.name)).toEqual(
+      Option.some("TypeScript"),
+    );
+    expect(Option.map(codeLanguageFor("/home/me/page.css"), (language) => language.name)).toEqual(
+      Option.some("CSS"),
+    );
   });
 
   it("finds the grammar of a file by its name", () => {
-    expect(codeLanguageFor("D:/repo/Dockerfile")?.name).toBe("Dockerfile");
+    expect(Option.map(codeLanguageFor("D:/repo/Dockerfile"), (language) => language.name)).toEqual(
+      Option.some("Dockerfile"),
+    );
   });
 
   it("gives nothing for a text file no grammar claims", () => {
-    expect(codeLanguageFor("D:/notes/plain.txt")).toBeUndefined();
+    expect(codeLanguageFor("D:/notes/plain.txt")).toEqual(Option.none());
   });
 });

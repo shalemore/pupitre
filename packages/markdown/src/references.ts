@@ -1,6 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
+import { Option } from "effect";
 
 /**
  * The definitions a document writes for its reference links and pictures, and the label that a
@@ -31,20 +32,23 @@ function titleText(source: string): string {
   return (quote === '"' || quote === "'") && source.endsWith(quote) ? source.slice(1, -1) : source;
 }
 
-function definitionOf(state: EditorState, node: SyntaxNode): [string, LinkDefinition] | undefined {
+function definitionOf(
+  state: EditorState,
+  node: SyntaxNode,
+): Option.Option<[string, LinkDefinition]> {
   const label = node.getChild("LinkLabel");
   const url = node.getChild("URL");
-  if (label === null || url === null) return undefined;
+  if (label === null || url === null) return Option.none();
   const key = normalizeLabel(state.sliceDoc(label.from + 1, label.to - 1));
-  if (key === "") return undefined;
+  if (key === "") return Option.none();
   const title = node.getChild("LinkTitle");
-  return [
+  return Option.some([
     key,
     {
       href: destination(state.sliceDoc(url.from, url.to)),
       title: title === null ? "" : titleText(state.sliceDoc(title.from, title.to)),
     },
-  ];
+  ]);
 }
 
 const cache = new WeakMap<EditorState, ReadonlyMap<string, LinkDefinition>>();
@@ -58,8 +62,9 @@ function linkDefinitions(state: EditorState): ReadonlyMap<string, LinkDefinition
     enter: (node) => {
       if (node.name !== "LinkReference") return;
       const definition = definitionOf(state, node.node);
-      if (definition !== undefined && !definitions.has(definition[0])) {
-        definitions.set(definition[0], definition[1]);
+      if (Option.isSome(definition)) {
+        const [label, value] = definition.value;
+        if (!definitions.has(label)) definitions.set(label, value);
       }
       return false;
     },
@@ -86,13 +91,13 @@ function referenceLabel(
   return state.sliceDoc(contentFrom, contentTo);
 }
 
-/** The definition a reference node points at, or undefined when the document defines no such label. */
+/** The definition a reference node points at, or none when the document defines no such label. */
 export function referenceTarget(
   state: EditorState,
   node: SyntaxNode,
   contentFrom: number,
   contentTo: number,
-): LinkDefinition | undefined {
+): Option.Option<LinkDefinition> {
   const label = referenceLabel(state, node, contentFrom, contentTo);
-  return linkDefinitions(state).get(normalizeLabel(label));
+  return Option.fromNullishOr(linkDefinitions(state).get(normalizeLabel(label)));
 }
