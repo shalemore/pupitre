@@ -11,6 +11,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { FORMAT_ACTIONS, type FormatAction } from "@pupitre/desktop-api/format-actions";
 import { emptyTableSource, footnoteLabel, htmlElementContent, htmlTag } from "@pupitre/markdown";
 import type { Settings } from "@pupitre/settings";
+import { Option } from "effect";
 
 /**
  * Formatting as text edits: every action inserts or removes Markdown syntax in the source, the
@@ -190,8 +191,8 @@ function enclosingUnderline(
     to: Math.max(block.to, range.to),
     enter: (node) => {
       if (node.name !== "HTMLTag") return;
-      const tag = htmlTag(state.sliceDoc(node.from, node.to));
-      if (tag?.name !== "u") return;
+      const tag = Option.getOrNull(htmlTag(state.sliceDoc(node.from, node.to)));
+      if (tag === null || tag.name !== "u") return;
       if (!tag.closing) {
         open.push(node.node);
         return;
@@ -505,10 +506,44 @@ function insertFootnote(view: EditorView): void {
   );
 }
 
-function headingLevel(action: FormatAction): number | undefined {
-  const match = /^heading([1-6])$/.exec(action);
-  return match ? Number(match[1]) : undefined;
-}
+type FormatHandler = (view: EditorView, style: MarkdownStyle) => void;
+
+/**
+ * What each action edits. A `Record` over the union is what makes a new action a build error
+ * rather than a menu entry that quietly does nothing.
+ */
+const FORMAT_HANDLERS: Record<FormatAction, FormatHandler> = {
+  bold: (view, style) => toggleInline(view, "StrongEmphasis", style.strongMarker.repeat(2)),
+  italic: (view, style) => toggleInline(view, "Emphasis", style.emphasisMarker),
+  underline: (view) => toggleUnderline(view),
+  strikethrough: (view) => toggleInline(view, "Strikethrough", "~~"),
+  highlight: (view) => toggleInline(view, "Highlight", "=="),
+  subscript: (view) => toggleInline(view, "Subscript", "~"),
+  superscript: (view) => toggleInline(view, "Superscript", "^"),
+  inlineCode: (view) => toggleInline(view, "InlineCode", "`"),
+  link: (view) => toggleLink(view),
+  clearFormat: (view) => clearFormat(view),
+  paragraph: (view) => setHeading(view, 0),
+  heading1: (view) => setHeading(view, 1),
+  heading2: (view) => setHeading(view, 2),
+  heading3: (view) => setHeading(view, 3),
+  heading4: (view) => setHeading(view, 4),
+  heading5: (view) => setHeading(view, 5),
+  heading6: (view) => setHeading(view, 6),
+  headingUp: (view) => stepHeading(view, -1),
+  headingDown: (view) => stepHeading(view, 1),
+  quote: (view) => toggleQuote(view),
+  orderedList: (view, style) => toggleList(view, true, style),
+  bulletList: (view, style) => toggleList(view, false, style),
+  codeBlock: (view, style) => insertFencedBlock(view, style.fenceMarker.repeat(3)),
+  mathBlock: (view) => insertFencedBlock(view, "$$"),
+  inlineMath: (view) => toggleInline(view, "InlineMath", "$"),
+  // The shortcut keeps the caret in the header; the dialog starts in the body
+  table: (view) => insertShortcutTable(view),
+  divider: (view, style) => insertBlock(view, `${style.ruleMarker.repeat(3)}\n`, 4),
+  toc: (view) => insertBlock(view, "[TOC]\n", 6),
+  footnote: (view) => insertFootnote(view),
+};
 
 /** Applies a format to the selection. */
 export function runFormatAction(
@@ -516,59 +551,7 @@ export function runFormatAction(
   action: FormatAction,
   style: MarkdownStyle,
 ): void {
-  const level = headingLevel(action);
-  if (level !== undefined) return setHeading(view, level);
-  switch (action) {
-    case "bold":
-      return toggleInline(view, "StrongEmphasis", style.strongMarker.repeat(2));
-    case "italic":
-      return toggleInline(view, "Emphasis", style.emphasisMarker);
-    case "underline":
-      return toggleUnderline(view);
-    case "strikethrough":
-      return toggleInline(view, "Strikethrough", "~~");
-    case "highlight":
-      return toggleInline(view, "Highlight", "==");
-    case "subscript":
-      return toggleInline(view, "Subscript", "~");
-    case "superscript":
-      return toggleInline(view, "Superscript", "^");
-    case "clearFormat":
-      return clearFormat(view);
-    case "inlineMath":
-      return toggleInline(view, "InlineMath", "$");
-    case "toc":
-      return insertBlock(view, "[TOC]\n", 6);
-    case "footnote":
-      return insertFootnote(view);
-    case "headingUp":
-      return stepHeading(view, -1);
-    case "headingDown":
-      return stepHeading(view, 1);
-    case "inlineCode":
-      return toggleInline(view, "InlineCode", "`");
-    case "link":
-      return toggleLink(view);
-    case "paragraph":
-      return setHeading(view, 0);
-    case "quote":
-      return toggleQuote(view);
-    case "orderedList":
-      return toggleList(view, true, style);
-    case "bulletList":
-      return toggleList(view, false, style);
-    case "codeBlock":
-      return insertFencedBlock(view, style.fenceMarker.repeat(3));
-    case "mathBlock":
-      return insertFencedBlock(view, "$$");
-    case "table":
-      // The shortcut keeps the caret in the header; the dialog starts in the body
-      return insertShortcutTable(view);
-    case "divider":
-      return insertBlock(view, `${style.ruleMarker.repeat(3)}\n`, 4);
-    default:
-      return undefined;
-  }
+  FORMAT_HANDLERS[action](view, style);
 }
 
 /**

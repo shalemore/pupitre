@@ -14,6 +14,7 @@ import {
 } from "@pupitre/markdown";
 import { messageOf } from "@pupitre/utils";
 import { render } from "@solidjs/web";
+import { Option } from "effect";
 import type { Component } from "solid-js";
 import { LocaleProvider } from "@/components/locale-provider";
 import { MenuPopup } from "@/components/menu-popup";
@@ -51,7 +52,7 @@ function pictureMenu(view: EditorView, image: DocumentImage): PictureMenu | unde
     return { type: "item", id, label };
   };
 
-  const folder = documentFolder(view.state);
+  const folder = Option.getOrUndefined(documentFolder(view.state));
   if (folder === undefined) {
     // Without a file the document has no folder to move a picture into or out of
     return {
@@ -65,7 +66,7 @@ function pictureMenu(view: EditorView, image: DocumentImage): PictureMenu | unde
       "save-data",
       attempt(async () => {
         if (documentPath === undefined) return;
-        const file = dataImageFile(image.src, image.alt);
+        const file = Option.getOrUndefined(dataImageFile(image.src, image.alt));
         if (file === undefined) return;
         const saved = await saveImageNextTo(documentPath, file);
         relinkImage(view, image, saved);
@@ -83,7 +84,7 @@ function pictureMenu(view: EditorView, image: DocumentImage): PictureMenu | unde
       actions,
     };
   }
-  const origin = imageOrigin(folder, image.src);
+  const origin = Option.getOrUndefined(imageOrigin(folder, image.src));
   if (origin === undefined) return undefined;
 
   /** The address the picture is linked with once the file behind it sits at `path`. */
@@ -188,7 +189,9 @@ export function openImageMenu(
   if (image === undefined) {
     const pos = view.posAtCoords(event);
     if (pos === null) return false;
-    image = imageAt(view.state, pos) ?? imageAt(view.state, Math.max(pos - 1, 0));
+    image =
+      Option.getOrUndefined(imageAt(view.state, pos)) ??
+      Option.getOrUndefined(imageAt(view.state, Math.max(pos - 1, 0)));
   }
   if (image === undefined) return false;
   const menu = pictureMenu(view, image);
