@@ -11,6 +11,7 @@ import {
   referenceTarget,
 } from "@pupitre/markdown";
 import { pathFromFileUrl } from "@pupitre/utils";
+import { Option } from "effect";
 import { sourceModeHost } from "#host";
 import { scrollToDocument } from "#scroll";
 
@@ -40,8 +41,9 @@ export function linkAt(state: EditorState, pos: number): string | undefined {
     if (url) return state.sliceDoc(url.from, url.to);
     if (node.name === "Link") {
       const [open, close] = node.getChildren("LinkMark");
-      const target = open && close ? referenceTarget(state, node, open.to, close.from) : undefined;
-      if (target !== undefined) return target.href;
+      const target =
+        open && close ? referenceTarget(state, node, open.to, close.from) : Option.none();
+      if (Option.isSome(target)) return target.value.href;
     }
   }
   return undefined;

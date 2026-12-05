@@ -7,6 +7,7 @@ import {
   imageAt,
 } from "@pupitre/markdown";
 import { cn } from "@pupitre/ui";
+import { Option } from "effect";
 import { applyImageWidth } from "./image-geometry";
 import { relabelOnLocaleChange } from "#widgets/relabel-on-locale";
 
@@ -114,7 +115,7 @@ export function resizeHandle(
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     const picture = imageAt(view.state, view.posAtDOM(block));
-    if (picture === undefined) return;
+    if (Option.isNone(picture)) return;
     const room = (block.parentElement ?? block).getBoundingClientRect().width;
     const limit = room > 0 ? Math.round(room) : Number.POSITIVE_INFINITY;
     const current = Math.round(image.getBoundingClientRect().width);
@@ -130,7 +131,7 @@ export function resizeHandle(
     write((size) => ({ width: next, alignment: size.alignment }));
     // The source changed, so this handle went with the widget it was drawn in; the arrow keeps
     // resizing until the user leaves the controls
-    focusNewHandle(view, picture.from);
+    focusNewHandle(view, picture.value.from);
   });
 
   return handle;

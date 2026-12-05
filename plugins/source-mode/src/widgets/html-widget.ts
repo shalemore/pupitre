@@ -9,6 +9,7 @@ import {
   VOID_TAGS,
 } from "@pupitre/markdown";
 import DOMPurify from "dompurify";
+import { Option } from "effect";
 import { imageDom, watchHtmlImages } from "#images/image-widget";
 import { fadeOut } from "#leave";
 import { isLiteralText } from "#smart-typing";
@@ -27,8 +28,8 @@ import { isLiteralText } from "#smart-typing";
 export function closeInlineTags(): Extension {
   return EditorView.inputHandler.of((view, from, to, text) => {
     if (text !== ">" || from !== to || view.compositionStarted || view.state.readOnly) return false;
-    const tag = openingTagAt(view.state, from);
-    if (tag === undefined || VOID_TAGS.has(tag.name)) return false;
+    const tag = Option.getOrNull(openingTagAt(view.state, from));
+    if (tag === null || VOID_TAGS.has(tag.name)) return false;
     // The tag's own `<` tells whether it is written in code, math or front matter
     if (isLiteralText(view.state, tag.from + 1)) return false;
     const closing = `</${tag.name}>`;
@@ -75,8 +76,8 @@ export class HtmlBlockWidget extends WidgetType {
   }
 
   toDOM(view: EditorView): HTMLElement {
-    const picture = parseImageTag(this.source);
-    if (picture) {
+    const picture = Option.getOrNull(parseImageTag(this.source));
+    if (picture !== null) {
       // The source, which holds the alt text, stands in for the caption while it is shown
       return imageDom(
         view,

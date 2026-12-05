@@ -3,6 +3,7 @@ import type { ChangeSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { columnCount, editCell, imageIn, insertRow, type TableModel } from "@pupitre/markdown";
 import { Dynamic } from "@solidjs/web";
+import { Option } from "effect";
 import { type Accessor, type Component, createMemo, Repeat, Show } from "solid-js";
 import { InlineContent } from "./inline-view";
 import { type CellPosition, TableCellImage } from "./table-cell";
@@ -169,10 +170,9 @@ export const TableView: Component<TableViewProps> = (props) => {
           const cellSource = source();
           const image =
             cellSource === undefined
-              ? undefined
-              : imageIn(props.view.state, cellSource.from, cellSource.to);
-          if (image === undefined || !sourceModeHost().openImageMenu(props.view, event, image))
-            return;
+              ? null
+              : Option.getOrNull(imageIn(props.view.state, cellSource.from, cellSource.to));
+          if (image === null || !sourceModeHost().openImageMenu(props.view, event, image)) return;
           event.stopPropagation();
         }}
       >

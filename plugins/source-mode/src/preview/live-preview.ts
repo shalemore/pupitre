@@ -12,6 +12,7 @@ import {
   markers,
   parseImageTag,
 } from "@pupitre/markdown";
+import { Option } from "effect";
 import {
   showsRendering,
   visitBlockquote,
@@ -76,12 +77,14 @@ function visit(builder: DecorationBuilder, node: SyntaxNode): boolean {
   const source = name === "HTMLBlock" ? builder.text(node.from, node.to) : undefined;
   const html = source === undefined ? undefined : htmlBlockPreview(source);
   // A picture written as an `<img>` tag keeps the caption line a Markdown picture shows
-  const picture = source !== undefined && parseImageTag(source) !== undefined;
+  const picture = source !== undefined && Option.isSome(parseImageTag(source));
   const block = html !== undefined ? undefined : picture ? "md-image-source" : blockClass(name);
   // A setext underline is not part of the heading's text; it is styled as syntax below
   if (block) builder.lineClass(node.from, name.startsWith("Setext") ? node.from : node.to, block);
   if (INLINE_CONTAINER.test(name)) visitInlineHtml(builder, node);
-  const inline = builder.alertMarkers.has(node.from) ? undefined : inlineNodeClass(name);
+  const inline = builder.alertMarkers.has(node.from)
+    ? undefined
+    : Option.getOrNull(inlineNodeClass(name));
   if (inline) {
     // Only the text between the opening and closing markers, so revealed syntax is not
     // underlined or struck through along with it

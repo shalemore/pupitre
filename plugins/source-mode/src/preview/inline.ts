@@ -10,6 +10,7 @@ import {
   resolveUrl,
   type DocumentImage,
 } from "@pupitre/markdown";
+import { Option } from "effect";
 import { type DecorationBuilder, touches } from "./builder";
 import { ImageWidget } from "#images/image-widget";
 import { EmojiWidget } from "#widgets/emoji-widget";
@@ -103,7 +104,7 @@ export function placeImage(
 
 /** An image is shown in place of its source, and under it while the source is edited. */
 export function visitImage(builder: DecorationBuilder, node: SyntaxNode): boolean {
-  const image = imageOf(builder.state, node);
+  const image = Option.getOrNull(imageOf(builder.state, node));
   // Only source the parser could not read completely is left as it is
   return image ? placeImage(builder, image, node.name === "Image") : true;
 }
@@ -176,7 +177,7 @@ export function visitFootnote(builder: DecorationBuilder, node: SyntaxNode): voi
 
 /** A `:name:` shortcode shows as its emoji away from the selection; names that are not emoji stay text. */
 export function visitEmoji(builder: DecorationBuilder, node: SyntaxNode): void {
-  const emoji = emojiFor(builder.text(node.from, node.to));
+  const emoji = Option.getOrNull(emojiFor(builder.text(node.from, node.to)));
   if (!emoji || touches(builder.ranges, node.from, node.to)) return;
   builder.decorations.push(
     Decoration.replace({ widget: new EmojiWidget(emoji) }).range(node.from, node.to),

@@ -2,6 +2,7 @@ import type { EditorState } from "@codemirror/state";
 import { Decoration, type EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { alertTitles, alertType, mathFence } from "@pupitre/markdown";
+import { Option } from "effect";
 import { type DecorationBuilder, lineRange, touches } from "./builder";
 import { AlertTitleWidget } from "#widgets/alert-widget";
 import { CodeCornerWidget, type FenceInfo } from "#widgets/code-corner";
@@ -212,9 +213,9 @@ function visitAlert(builder: DecorationBuilder, quote: SyntaxNode): void {
   const paragraph = quote.getChild("Paragraph");
   if (!paragraph || builder.lineAt(paragraph.from).from !== builder.lineAt(quote.from).from) return;
   const line = builder.lineAt(paragraph.from);
-  const type = alertType(builder.text(paragraph.from, line.to));
+  const type = Option.getOrNull(alertType(builder.text(paragraph.from, line.to)));
   const titles = builder.state.facet(alertTitles);
-  if (!type || !titles) return;
+  if (type === null || titles === undefined) return;
   builder.alertMarkers.add(paragraph.from);
   builder.eachLine(quote.from, quote.to, (style) => {
     style.classes.add("md-alert");

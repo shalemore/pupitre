@@ -7,6 +7,7 @@ import {
   isFormattingTag,
   parseImageTag,
 } from "@pupitre/markdown";
+import { Option } from "effect";
 import { type DecorationBuilder, touches } from "./builder";
 import { placeImage } from "./inline";
 import { LineBreakWidget } from "#widgets/html-widget";
@@ -31,16 +32,16 @@ export function visitInlineHtml(builder: DecorationBuilder, node: SyntaxNode): v
   for (let child = node.firstChild; child; child = child.nextSibling) {
     if (child.name !== "HTMLTag") continue;
     const source = builder.text(child.from, child.to);
-    const picture = parseImageTag(source);
-    if (picture) {
+    const picture = Option.getOrNull(parseImageTag(source));
+    if (picture !== null) {
       // The picture is not Markdown syntax, so showing its source leaves the tag as muted text
       if (placeImage(builder, { ...picture, from: child.from, to: child.to }, false)) {
         builder.mark(child.from, child.to, "md-mark");
       }
       continue;
     }
-    const tag = htmlTag(source);
-    if (!tag) continue;
+    const tag = Option.getOrNull(htmlTag(source));
+    if (tag === null) continue;
     if (tag.name === "br") {
       if (!touches(builder.ranges, child.from, child.to)) {
         builder.decorations.push(

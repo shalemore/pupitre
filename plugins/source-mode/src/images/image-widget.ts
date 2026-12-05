@@ -12,6 +12,7 @@ import {
   sameImageSize,
   setImageLayout,
 } from "@pupitre/markdown";
+import { Option } from "effect";
 import { alignmentToolbar, resizeHandle, TOOLBAR_INSET } from "./image-controls";
 import { applyImageLayout } from "./image-geometry";
 import { watchImage } from "./image-loading";
@@ -25,8 +26,8 @@ function writeImage(
   block: HTMLElement,
   change: (image: DocumentImage) => ImageSize,
 ): void {
-  const image = imageAt(view.state, view.posAtDOM(block));
-  if (!image) return;
+  const image = Option.getOrNull(imageAt(view.state, view.posAtDOM(block)));
+  if (image === null) return;
   setImageLayout(view, image, change(image));
 }
 
@@ -79,8 +80,8 @@ export function imageDom(
     if (event.target instanceof Element && event.target.closest(CONTROLS)) return;
     event.preventDefault();
     event.stopPropagation();
-    const picture = imageAt(view.state, view.posAtDOM(block));
-    if (picture === undefined) return;
+    const picture = Option.getOrNull(imageAt(view.state, view.posAtDOM(block)));
+    if (picture === null) return;
     view.focus();
     view.dispatch({
       selection: { anchor: place(picture) ?? picture.from },
@@ -88,7 +89,9 @@ export function imageDom(
     });
   };
   frame.addEventListener("mousedown", (event) => {
-    editSource(event, (picture) => addressRange(view.state, picture)?.to);
+    editSource(event, (picture) =>
+      Option.getOrUndefined(Option.map(addressRange(view.state, picture), (range) => range.to)),
+    );
   });
 
   if (controls) {
@@ -113,7 +116,9 @@ export function imageDom(
     label.className = "md-image-caption";
     label.textContent = caption;
     label.addEventListener("mousedown", (event) => {
-      editSource(event, (picture) => altRange(view.state, picture)?.to);
+      editSource(event, (picture) =>
+        Option.getOrUndefined(Option.map(altRange(view.state, picture), (range) => range.to)),
+      );
     });
     block.append(label);
   }
@@ -127,8 +132,8 @@ export function imageDom(
     relabelOnLocaleChange(hint, () => (hint.textContent = t().editor.image.addCaption));
     hint.addEventListener("mousedown", (event) => event.preventDefault());
     hint.addEventListener("click", () => {
-      const picture = imageAt(view.state, view.posAtDOM(block));
-      if (picture === undefined) return;
+      const picture = Option.getOrNull(imageAt(view.state, view.posAtDOM(block)));
+      if (picture === null) return;
       view.focus();
       view.dispatch({
         selection: { anchor: picture.from + 2 },
@@ -233,10 +238,10 @@ export function imageCaptionClick(): Extension {
       if (line === null || target.closest(".md-image-block") !== null) return false;
       const pos = view.posAtCoords(event);
       if (pos === null) return false;
-      const picture = imageAt(view.state, pos);
-      if (picture === undefined) return false;
-      const alt = altRange(view.state, picture);
-      if (alt === undefined || pos < alt.from || pos > alt.to) return false;
+      const picture = Option.getOrNull(imageAt(view.state, pos));
+      if (picture === null) return false;
+      const alt = Option.getOrNull(altRange(view.state, picture));
+      if (alt === null || pos < alt.from || pos > alt.to) return false;
       event.preventDefault();
       view.focus();
       view.dispatch({ selection: { anchor: alt.to }, scrollIntoView: true });

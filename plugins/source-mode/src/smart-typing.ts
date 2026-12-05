@@ -10,6 +10,7 @@ import {
 } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
+import { Option } from "effect";
 
 /** The two settings that rewrite a character while it is typed. */
 export interface SmartTyping {
@@ -71,11 +72,11 @@ const OPENING_BEFORE = /[\s([{<«“‘‚‛¿¡—–]/;
  * The typographic form of a typed quote: opening where a word starts, closing where one ends, so
  * `'` after a letter becomes the apostrophe it is.
  */
-function curlyQuote(state: EditorState, at: number, typed: string): string | undefined {
+function curlyQuote(state: EditorState, at: number, typed: string): Option.Option<string> {
   const quotes = CURLY_QUOTES[typed];
-  if (quotes === undefined) return undefined;
+  if (quotes === undefined) return Option.none();
   const before = at === 0 ? "" : state.sliceDoc(at - 1, at);
-  return before === "" || OPENING_BEFORE.test(before) ? quotes.open : quotes.close;
+  return Option.some(before === "" || OPENING_BEFORE.test(before) ? quotes.open : quotes.close);
 }
 
 /**
@@ -99,36 +100,36 @@ function runStart(state: EditorState, at: number, char: string): number {
 function punctuationToken(
   state: EditorState,
   at: number,
-): { from: number; insert: string } | undefined {
+): Option.Option<{ from: number; insert: string }> {
   const char = at === 0 ? "" : state.sliceDoc(at - 1, at);
   const punctuation = PUNCTUATION.find((candidate) => candidate.char === char);
-  if (punctuation === undefined) return undefined;
+  if (punctuation === undefined) return Option.none();
   const from = runStart(state, at, char);
   const insert = punctuation.runs[at - from];
   // A token in the middle of a longer run belongs to it
-  if (insert === undefined || state.sliceDoc(at, at + 1) === char) return undefined;
+  if (insert === undefined || state.sliceDoc(at, at + 1) === char) return Option.none();
   const line = state.doc.lineAt(from);
-  if (/^[ \t]*$/.test(state.sliceDoc(line.from, from))) return undefined;
-  return { from, insert };
+  if (/^[ \t]*$/.test(state.sliceDoc(line.from, from))) return Option.none();
+  return Option.some({ from, insert });
 }
 
 /** The user event of text that was typed, as opposed to a paste, a drop or a composition, which bring their own characters. */
-function typingEvent(tr: Transaction): string | undefined {
+function typingEvent(tr: Transaction): Option.Option<string> {
   const event = tr.annotation(Transaction.userEvent);
-  return event === "input" || event === "input.type" ? event : undefined;
+  return Option.fromNullishOr(event === "input" || event === "input.type" ? event : null);
 }
 
 /** Where a transaction typed whitespace, when it typed into the empty selection of one caret. */
-function typedWhitespace(tr: Transaction): { at: number; text: string } | undefined {
+function typedWhitespace(tr: Transaction): Option.Option<{ at: number; text: string }> {
   const { main, ranges } = tr.startState.selection;
-  if (!main.empty || ranges.length > 1) return undefined;
+  if (!main.empty || ranges.length > 1) return Option.none();
   const typed: { at: number; text: string }[] = [];
   tr.changes.iterChanges((fromA, _toA, _fromB, _toB, inserted) => {
     typed.push({ at: fromA, text: inserted.toString() });
   });
   const [change] = typed;
-  if (typed.length !== 1 || change === undefined || !/^\s/.test(change.text)) return undefined;
-  return change;
+  if (typed.length !== 1 || change === undefined || !/^\s/.test(change.text)) return Option.none();
+  return Option.some(change);
 }
 
 /**
@@ -155,6 +156,25 @@ function withTokenReplaced(
   };
 }
 
+/** The token rewrite a dash-only transaction asks for, when one was typed before whitespace. */
+function smartDashesSpec(tr: Transaction): Option.Option<TransactionSpec> {
+  return Option.flatMap(typingEvent(tr), (userEvent) =>
+    Option.flatMap(typedWhitespace(tr), (typed) =>
+      Option.flatMap(punctuationToken(tr.startState, typed.at), (token) =>
+        isLiteralText(tr.startState, token.from)
+          ? Option.none()
+          : Option.some(
+              withTokenReplaced(
+                tr,
+                { from: token.from, to: typed.at, insert: token.insert },
+                userEvent,
+              ),
+            ),
+      ),
+    ),
+  );
+}
+
 /**
  * The `inputHandler` that types quotes, and the filter that turns a token into punctuation once
  * the space or the line break after it is typed. Both read the settings as they run, so switching
@@ -168,26 +188,18 @@ export function smartTyping(options: () => SmartTyping): Extension {
       if (!options().smartQuotes || view.compositionStarted) return false;
       if (view.state.selection.ranges.length > 1 || from !== to) return false;
       const quote = curlyQuote(view.state, from, text);
-      if (quote === undefined || isLiteralText(view.state, from)) return false;
+      if (Option.isNone(quote) || isLiteralText(view.state, from)) return false;
+      const insert = Option.getOrElse(quote, () => "");
       view.dispatch({
-        changes: { from, to, insert: quote },
-        selection: { anchor: from + quote.length },
+        changes: { from, to, insert },
+        selection: { anchor: from + insert.length },
         userEvent: "input.type",
       });
       return true;
     }),
     EditorState.transactionFilter.of((tr) => {
-      const userEvent = typingEvent(tr);
-      if (!options().smartDashes || !tr.docChanged || userEvent === undefined) return tr;
-      const typed = typedWhitespace(tr);
-      if (typed === undefined) return tr;
-      const token = punctuationToken(tr.startState, typed.at);
-      if (token === undefined || isLiteralText(tr.startState, token.from)) return tr;
-      return withTokenReplaced(
-        tr,
-        { from: token.from, to: typed.at, insert: token.insert },
-        userEvent,
-      );
+      if (!options().smartDashes || !tr.docChanged) return tr;
+      return Option.getOrElse(smartDashesSpec(tr), () => tr);
     }),
   ];
 }
