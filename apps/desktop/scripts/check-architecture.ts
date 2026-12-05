@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
+import { Option } from "effect";
 
 /**
  * Checks the direction of imports between the layers of `src/`, so code cannot quietly depend on a
@@ -51,19 +52,22 @@ interface Problem {
   specifier: string;
 }
 
+/** The folder below `root` in `path`; every caller already knows the entry has one. */
+function folderNameAfter(path: string, root: string): string {
+  const [name = path] = path.slice(root.length + 1).split("/");
+  return name;
+}
+
 function layerOf(path: string): Layer {
   if (path.startsWith(`${PACKAGES}/`)) {
-    const name = path.slice(PACKAGES.length + 1).split("/")[0];
-    return { kind: "package", name: name ?? "" };
+    return { kind: "package", name: folderNameAfter(path, PACKAGES) };
   }
   if (path.startsWith(`${PLUGINS}/`)) {
-    const name = path.slice(PLUGINS.length + 1).split("/")[0];
-    return { kind: "plugin", name: name ?? "" };
+    return { kind: "plugin", name: folderNameAfter(path, PLUGINS) };
   }
   if (path === "src/shared" || path.startsWith("src/shared/")) return { kind: "shared" };
   if (path.startsWith("src/renderer/features/")) {
-    const name = path.slice("src/renderer/features/".length).split("/")[0];
-    return { kind: "feature", name: name ?? "" };
+    return { kind: "feature", name: folderNameAfter(path, "src/renderer/features") };
   }
   if (path.startsWith("src/renderer/lib/")) return { kind: "lib" };
   if (path.startsWith("src/renderer/components/")) return { kind: "components" };
@@ -75,11 +79,19 @@ function layerOf(path: string): Layer {
   return { kind: "outside" };
 }
 
-/** The name a workspace package gives itself in its manifest. */
-function packageName(manifest: string): string | undefined {
+/** The name a workspace package gives itself in its manifest; a manifest without one is not a package. */
+function packageName(manifest: string): Option.Option<string> {
   const value: unknown = JSON.parse(readFileSync(manifest, "utf8"));
-  if (typeof value !== "object" || value === null || !("name" in value)) return undefined;
-  return typeof value.name === "string" ? value.name : undefined;
+  if (!isRecord(value)) return Option.none();
+  return Option.filter(Option.fromNullishOr(value["name"]), isNonEmptyString);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
 }
 
 /** The source directory of every workspace package, by the name it is imported with. */
@@ -91,7 +103,7 @@ function workspaceSources(): Map<string, string> {
       if (!entry.isDirectory()) continue;
       const dir = posix.join(root, entry.name);
       const name = packageName(posix.join(dir, "package.json"));
-      if (name !== undefined) sources.set(name, posix.join(dir, "src"));
+      if (Option.isSome(name)) sources.set(name.value, posix.join(dir, "src"));
     }
   }
   return sources;
@@ -99,73 +111,74 @@ function workspaceSources(): Map<string, string> {
 
 const WORKSPACE_SOURCES = workspaceSources();
 
-/** The path under a workspace package's `src/` a specifier points at, or undefined for a builtin. */
-function targetOf(file: string, specifier: string): string | undefined {
+/** The path under a workspace package's `src/` a specifier points at; a builtin names no path. */
+function targetOf(file: string, specifier: string): Option.Option<string> {
   // A `?raw` suffix asks for the file's text; the path itself is what the edge is about
   const clean = specifier.replace(/\?.*$/, "");
   if (clean.startsWith("@shared/")) {
-    return posix.normalize(`src/shared/${clean.slice("@shared/".length)}`);
+    return Option.some(posix.normalize(`src/shared/${clean.slice("@shared/".length)}`));
   }
   if (clean.startsWith("@pupitre/")) {
     const [name = "", ...rest] = clean.slice("@pupitre/".length).split("/");
-    const base = WORKSPACE_SOURCES.get(`@pupitre/${name}`);
-    if (base === undefined) return undefined;
-    return posix.normalize([base, ...rest].join("/"));
+    return Option.map(Option.fromNullishOr(WORKSPACE_SOURCES.get(`@pupitre/${name}`)), (base) =>
+      posix.normalize([base, ...rest].join("/")),
+    );
   }
-  if (clean.startsWith("@/")) return posix.normalize(`src/renderer/${clean.slice("@/".length)}`);
-  if (clean.startsWith(".")) return posix.normalize(posix.join(posix.dirname(file), clean));
-  return undefined;
+  if (clean.startsWith("@/")) {
+    return Option.some(posix.normalize(`src/renderer/${clean.slice("@/".length)}`));
+  }
+  if (clean.startsWith(".")) {
+    return Option.some(posix.normalize(posix.join(posix.dirname(file), clean)));
+  }
+  return Option.none();
 }
 
 /** The layers that draw the interface and run in the renderer. */
 const UI = new Set<Layer["kind"]>(["renderer", "lib", "components", "feature", "windows"]);
 
-function violation(source: Layer, target: Layer): string | undefined {
-  if (target.kind === "outside") return undefined;
+/** Why `source` may not import `target`, or none when the edge is allowed. */
+function violation(source: Layer, target: Layer): Option.Option<string> {
+  if (target.kind === "outside") return Option.none();
 
   // A package and a plugin are the bottom of the tree: the app may use them, never the other way
   if (source.kind === "package" && target.kind !== "package") {
-    return "a package cannot import the app, its processes or a plugin";
+    return Option.some("a package cannot import the app, its processes or a plugin");
   }
-  if (
-    source.kind === "plugin" &&
-    target.kind !== "package" &&
-    !(target.kind === "plugin" && target.name === source.name)
-  ) {
-    return "a plugin cannot import the app or another plugin";
+  if (source.kind === "plugin") {
+    const importsOwnPackage = target.kind === "package";
+    const importsItself = target.kind === "plugin" && target.name === source.name;
+    if (!importsOwnPackage && !importsItself) {
+      return Option.some("a plugin cannot import the app or another plugin");
+    }
   }
   if (source.kind === "shared" && target.kind !== "shared" && target.kind !== "package") {
-    return "shared code cannot import a process or the UI";
+    return Option.some("shared code cannot import a process or the UI");
   }
-  if (
-    (source.kind === "lib" || source.kind === "components") &&
-    (target.kind === "feature" || target.kind === "windows")
-  ) {
-    const layer = source.kind === "lib" ? "lib" : "components";
-    return `${layer} is shared by features and cannot import a feature or a window`;
+  if (source.kind === "lib" || source.kind === "components") {
+    const importsFeatureOrWindow = target.kind === "feature" || target.kind === "windows";
+    if (importsFeatureOrWindow) {
+      const layer = source.kind === "lib" ? "lib" : "components";
+      return Option.some(`${layer} is shared by features and cannot import a feature or a window`);
+    }
   }
   if (source.kind === "feature" && target.kind === "feature" && source.name !== target.name) {
-    return `feature "${source.name}" cannot import feature "${target.name}"`;
+    return Option.some(`feature "${source.name}" cannot import feature "${target.name}"`);
   }
   if (source.kind === "feature" && target.kind === "windows") {
-    return "a feature cannot import a window";
+    return Option.some("a feature cannot import a window");
   }
-  if (
-    (UI.has(source.kind) || source.kind === "web") &&
-    (target.kind === "main" || target.kind === "preload")
-  ) {
-    return "the renderer cannot import the main process or the preload";
+  const runsInRenderer = UI.has(source.kind) || source.kind === "web";
+  const isProcess = target.kind === "main" || target.kind === "preload";
+  if (runsInRenderer && isProcess) {
+    return Option.some("the renderer cannot import the main process or the preload");
   }
   if (source.kind === "main" && (UI.has(target.kind) || target.kind === "web")) {
-    return "the main process cannot import the UI";
+    return Option.some("the main process cannot import the UI");
   }
-  if (
-    source.kind === "preload" &&
-    (UI.has(target.kind) || target.kind === "main" || target.kind === "web")
-  ) {
-    return "the preload imports only the shared contract";
+  if (source.kind === "preload" && (UI.has(target.kind) || isProcess || target.kind === "web")) {
+    return Option.some("the preload imports only the shared contract");
   }
-  return undefined;
+  return Option.none();
 }
 
 function sourceFiles(dir: string, found: string[] = []): string[] {
@@ -198,10 +211,15 @@ for (const file of files) {
     const specifier = match[1] ?? match[2] ?? match[3];
     if (specifier === undefined) continue;
     const target = targetOf(file, specifier);
-    if (target === undefined) continue;
-    const message = violation(layerOf(file), layerOf(target));
-    if (message === undefined) continue;
-    problems.push({ file, line: lineOf(text, match.index ?? 0), message, specifier });
+    if (Option.isNone(target)) continue;
+    const message = violation(layerOf(file), layerOf(target.value));
+    if (Option.isNone(message)) continue;
+    problems.push({
+      file,
+      line: lineOf(text, match.index ?? 0),
+      message: message.value,
+      specifier,
+    });
   }
 }
 
