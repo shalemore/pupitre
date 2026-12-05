@@ -1,3 +1,4 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { isInsideFolder, relativeToFolder, toSlashes } from "./paths";
 
@@ -15,9 +16,9 @@ describe("path helpers", () => {
   });
 
   it("names where a path sits under a folder", () => {
-    expect(relativeToFolder("/notes", "/notes/sub/a.md")).toBe("sub/a.md");
-    expect(relativeToFolder("C:\\notes", "C:\\notes\\a.md")).toBe("a.md");
-    expect(relativeToFolder("/notes", "/notes-old/a.md")).toBeUndefined();
-    expect(relativeToFolder("/notes", "/notes")).toBeUndefined();
+    expect(relativeToFolder("/notes", "/notes/sub/a.md")).toEqual(Option.some("sub/a.md"));
+    expect(relativeToFolder("C:\\notes", "C:\\notes\\a.md")).toEqual(Option.some("a.md"));
+    expect(relativeToFolder("/notes", "/notes-old/a.md")).toEqual(Option.none());
+    expect(relativeToFolder("/notes", "/notes")).toEqual(Option.none());
   });
 });

@@ -5,6 +5,7 @@ import { t } from "@pupitre/i18n/solid";
 import { ListItem, rowIndent, Separator } from "@pupitre/ui";
 import { messageOf } from "@pupitre/utils";
 import { Menu, MenuContextTrigger } from "@ui-sdk/solid/menu";
+import { Option } from "effect";
 import { Folder } from "lucide-solid";
 import { type Component, createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { isInsideFolder, relativeToFolder } from "@shared/paths";
@@ -151,7 +152,7 @@ export const FolderTree: Component<FolderTreeProps> = (props) => {
   };
 
   const togglePin = (entry: FolderEntry) => {
-    const key = relativeToFolder(props.root, entry.path);
+    const key = Option.getOrUndefined(relativeToFolder(props.root, entry.path));
     if (key === undefined) return;
     const current = pins() ?? [];
     const next = current.some((pin) => pin.path === entry.path)
@@ -169,7 +170,9 @@ export const FolderTree: Component<FolderTreeProps> = (props) => {
         return [pin.relative];
       }
       changed = true;
-      const key = relativeToFolder(props.root, `${newPath}${pin.path.slice(oldPath.length)}`);
+      const key = Option.getOrUndefined(
+        relativeToFolder(props.root, `${newPath}${pin.path.slice(oldPath.length)}`),
+      );
       return key === undefined ? [] : [key];
     });
     if (changed) await setPins(next);

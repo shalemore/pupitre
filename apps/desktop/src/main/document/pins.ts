@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import type { PinnedEntry } from "@pupitre/desktop-api";
+import { Option } from "effect";
 import { z } from "zod";
 import { pinKeyOf } from "@shared/pins";
 import { isInside } from "../is-inside";
@@ -21,7 +22,7 @@ function keysIn(root: string, paths: readonly string[]): string[] {
   const seen = new Set<string>();
   const keys: string[] = [];
   for (const raw of paths) {
-    const key = pinKeyOf(raw);
+    const key = Option.getOrUndefined(pinKeyOf(raw));
     if (key === undefined || seen.has(key)) continue;
     if (!isInside(root, resolve(root, key))) continue;
     seen.add(key);

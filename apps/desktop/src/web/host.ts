@@ -25,6 +25,7 @@ import {
   withoutSetting,
 } from "@pupitre/settings";
 import { toLf } from "@pupitre/utils";
+import { Option } from "effect";
 import { readDraftSession } from "@shared/draft";
 import { sortFolderEntries, UNTIMED } from "@shared/folder-sort";
 import { isHiddenName } from "@shared/hidden";
@@ -360,7 +361,7 @@ const handlers: Handlers = {
   "folder:set-pins": (root, paths) => {
     const entries: PinnedEntry[] = [];
     for (const raw of paths) {
-      const key = pinKeyOf(raw);
+      const key = Option.getOrUndefined(pinKeyOf(raw));
       if (key === undefined) continue;
       const path = `${root}/${key}`;
       const kind = files.has(path)

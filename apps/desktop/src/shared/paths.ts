@@ -1,3 +1,5 @@
+import { Option } from "effect";
+
 /**
  * A path written with forward slashes, the form Markdown links and the pins file use. Only the
  * renderer and the web host compare paths this way; the main process keeps `node:path`, since a
@@ -16,9 +18,9 @@ export function isInsideFolder(folder: string, path: string): boolean {
   return toSlashes(path).startsWith(`${folderRoot(folder)}/`);
 }
 
-/** Where `path` sits under `folder`, or undefined when it is not inside it. */
-export function relativeToFolder(folder: string, path: string): string | undefined {
+/** Where `path` sits under `folder`; none when it is not inside it. */
+export function relativeToFolder(folder: string, path: string): Option.Option<string> {
   const root = folderRoot(folder);
   const full = toSlashes(path);
-  return full.startsWith(`${root}/`) ? full.slice(root.length + 1) : undefined;
+  return full.startsWith(`${root}/`) ? Option.some(full.slice(root.length + 1)) : Option.none();
 }
