@@ -97,6 +97,9 @@ is gained. Pure mapping, formatting and names stay ordinary functions.
   many files is written once as a `ts-morph` transformation, run with `pnpm run codemod`, and
   reviewed as one diff. Hand-editing twenty files, or rewriting them with `sed`, is how a codebase
   drifts; the script keeps the change honest and repeatable. Delete a rewrite once it has landed.
+- **A rule that lint can state belongs in lint.** The structural ones live in `scripts/ast-grep/rules`
+  (`sgconfig.yml` points at them) and run inside `pnpm run lint`; a check that needs a whole-program
+  view — the layers, the CSS layers, the bundle, the cycles — lives in `apps/desktop/scripts/`.
 - **`pnpm run audit:patterns` is a text tally, not a verdict.** It counts the shapes above
   (`?? ""`, `Record<string, …>`, `x !== undefined && x.y`, `try {`). Confirm with a type before
   acting on a hit: `x !== undefined && isRecord(x)` is a narrowing, not a missed `?.`.
