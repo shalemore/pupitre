@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { Option } from "effect";
 
 export interface SelectOption<T extends string = string> {
   value: T;
@@ -25,6 +26,6 @@ export function optionKey(value: string): string {
 export function optionOfKey<T extends string>(
   options: readonly SelectOption<T>[],
   key: string | null,
-): SelectOption<T> | undefined {
-  return options.find((option) => optionKey(option.value) === key);
+): Option.Option<SelectOption<T>> {
+  return Option.fromNullishOr(options.find((option) => optionKey(option.value) === key));
 }

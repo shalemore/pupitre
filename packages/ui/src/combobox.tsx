@@ -9,6 +9,7 @@ import {
   ComboboxTrigger,
 } from "@ui-sdk/solid/combobox";
 import { cn } from "cn";
+import { Option } from "effect";
 import { Check, ChevronDown } from "lucide-solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { optionKey, optionOfKey, type SelectOption } from "./option";
@@ -29,10 +30,9 @@ export interface ComboboxProps {
 
 /** Whether an option matches a query that is already trimmed and lower-cased. */
 function matches(option: SelectOption, query: string): boolean {
-  return (
-    option.label.toLocaleLowerCase().includes(query) ||
-    (option.description?.toLocaleLowerCase().includes(query) ?? false)
-  );
+  if (option.label.toLocaleLowerCase().includes(query)) return true;
+  const description = option.description;
+  return description !== undefined && description.toLocaleLowerCase().includes(query);
 }
 
 /**
@@ -42,6 +42,11 @@ function matches(option: SelectOption, query: string): boolean {
  */
 export function Combobox(props: ComboboxProps) {
   const selected = () => optionOfKey(props.options, optionKey(props.value));
+  const selectedStyle = () => {
+    const option = selected();
+    if (Option.isNone(option)) return undefined;
+    return option.value.style;
+  };
   const [query, setQuery] = createSignal("");
   const [typing, setTyping] = createSignal(false);
   const ariaLabel = () => props["aria-label"] ?? "";
@@ -58,8 +63,8 @@ export function Combobox(props: ComboboxProps) {
     <UiCombobox
       value={optionKey(props.value)}
       onValueChange={(next) => {
-        const option = optionOfKey(props.options, next);
-        if (option) props.onChange(option.value);
+        const chosen = Option.map(optionOfKey(props.options, next), (option) => option.value);
+        if (Option.isSome(chosen)) props.onChange(chosen.value);
       }}
       onQueryChange={(next, details) => {
         setQuery(next);
@@ -94,7 +99,7 @@ export function Combobox(props: ComboboxProps) {
           placeholder={placeholder()}
           class="h-full min-w-0 flex-1 bg-transparent px-2.5 text-foreground outline-none placeholder:text-muted-foreground"
           onFocus={(e) => e.currentTarget.select()}
-          style={selected()?.style ?? {}}
+          style={selectedStyle() ?? {}}
         />
         <ComboboxTrigger
           data-slot="combobox-trigger"

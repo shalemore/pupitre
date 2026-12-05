@@ -5,6 +5,7 @@ import {
   SegmentedControlItem,
 } from "@ui-sdk/solid/segmented-control";
 import { cn } from "cn";
+import { Option } from "effect";
 import { For } from "solid-js";
 
 export interface SegmentedOption<T extends string> {
@@ -30,8 +31,11 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
       data-slot="segmented-control"
       value={props.value}
       onValueChange={(value) => {
-        const option = props.options.find((candidate) => candidate.value === value);
-        if (option) props.onChange(option.value);
+        const chosen = Option.map(
+          Option.fromNullishOr(props.options.find((candidate) => candidate.value === value)),
+          (option) => option.value,
+        );
+        if (Option.isSome(chosen)) props.onChange(chosen.value);
       }}
       class={cn("relative flex rounded-lg bg-segmented-track p-0.5 text-xs", props.class)}
     >

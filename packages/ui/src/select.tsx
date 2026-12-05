@@ -10,6 +10,7 @@ import {
 } from "@ui-sdk/solid/select";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
+import { Option } from "effect";
 import { Check, ChevronDown } from "lucide-solid";
 import { For, Show } from "solid-js";
 import { Badge } from "./badge";
@@ -75,8 +76,8 @@ export function Select<T extends string>(props: SelectProps<T>) {
     <UiSelect
       value={optionKey(props.value)}
       onValueChange={(next) => {
-        const option = optionOfKey(props.options, next);
-        if (option) props.onChange(option.value);
+        const chosen = Option.map(optionOfKey(props.options, next), (option) => option.value);
+        if (Option.isSome(chosen)) props.onChange(chosen.value);
       }}
     >
       <SelectTrigger
@@ -85,18 +86,18 @@ export function Select<T extends string>(props: SelectProps<T>) {
         class={cn(trigger({ variant: props.variant }), props.class)}
       >
         <SelectValue class="flex min-w-0 flex-1 items-center gap-1.5 truncate">
-          <Show when={selected()}>
+          <Show when={Option.getOrUndefined(selected())} keyed>
             {(option) => (
               <>
-                <span class="truncate" style={option().style}>
-                  {option().label}
+                <span class="truncate" style={option.style}>
+                  {option.label}
                 </span>
-                <Show when={option().hint}>
+                <Show when={option.hint}>
                   {(hint) => (
                     <span class="truncate text-2xs text-muted-foreground">/ {hint()}</span>
                   )}
                 </Show>
-                <Show when={option().badge}>
+                <Show when={option.badge}>
                   {(badge) => (
                     <Badge variant="muted" size="sm">
                       {badge()}
