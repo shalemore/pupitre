@@ -24,6 +24,9 @@
       "import": "./src/solid.ts"
     }
   },
+  "dependencies": {
+    "effect": "^4.2.0"
+  },
   "devDependencies": {
     "@tsconfig/strictest": "^2.0.9",
     "solid-js": "^2.0.3",
@@ -31,8 +34,5 @@
   },
   "peerDependencies": {
     "solid-js": "^2.0.3"
-  },
-  "dependencies": {
-    "effect": "^4.2.0"
   }
 }
