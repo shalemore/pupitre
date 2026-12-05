@@ -12,6 +12,8 @@ fi
 pnpm run lint
 pnpm run typecheck
 pnpm run knip
+pnpm exec jscpd
+pnpm run audit:cycles
 pnpm run test:coverage
 pnpm run build
 pnpm run check:bundle
