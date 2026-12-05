@@ -1,0 +1,6 @@
+id: no-filter-boolean
+language: TypeScript
+severity: error
+message: .filter(Boolean) drops the type guard; filter with an explicit predicate.
+rule:
+  pattern: $LIST.filter(Boolean)

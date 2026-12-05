@@ -6,6 +6,7 @@ packages:
 
 # Dependencies with native build steps. pnpm 12 blocks every other package's scripts by default.
 allowBuilds:
+  "@ast-grep/cli": true
   "@parcel/watcher": true
   fsevents: true
   electron-winstaller: false

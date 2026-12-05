@@ -1,0 +1,14 @@
+{
+  "path": ["apps/desktop/src", "packages", "plugins"],
+  "minTokens": 80,
+  "threshold": 3,
+  "reporters": ["console"],
+  "ignore": [
+    "**/*.test.ts",
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/styled-system/**",
+    "**/locales/**",
+    "**/themes/**"
+  ]
+}

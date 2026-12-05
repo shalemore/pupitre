@@ -11,6 +11,9 @@
       "import": "./src/index.ts"
     }
   },
+  "dependencies": {
+    "effect": "^4.2.0"
+  },
   "devDependencies": {
     "@tsconfig/strictest": "^2.0.9",
     "vitest": "^5.1.1"
