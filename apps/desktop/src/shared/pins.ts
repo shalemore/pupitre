@@ -5,7 +5,7 @@ import { toSlashes } from "./paths";
  * forward slashes, no leading or trailing one, and no segment that leaves the folder.
  */
 export function pinKeyOf(path: string): string | undefined {
-  const key = toSlashes(path).replace(/^\/+|\/+$/g, "");
+  const key = toSlashes(path).replaceAll(/^\/+|\/+$/g, "");
   if (key === "") return undefined;
   const segments = key.split("/");
   if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {

@@ -24,7 +24,7 @@ function themeFontName(token: TokenName): string | undefined {
   const stack = readToken(getComputedStyle(document.documentElement), token);
   const families = stack
     .split(",")
-    .map((family) => family.trim().replace(/^["']|["']$/g, ""))
+    .map((family) => family.trim().replaceAll(/^["']|["']$/g, ""))
     .filter((family) => family !== "");
   // A stack that opens with a generic family or another platform's face names no face this window shows
   return families.find((family) => {

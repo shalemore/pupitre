@@ -207,7 +207,7 @@ async function codeBlock(ctx: ExportContext, block: SyntaxNode): Promise<string>
   const info = block.getChild("CodeInfo");
   const language = info ? (state.sliceDoc(info.from, info.to).trim().split(/\s+/)[0] ?? "") : "";
   if (language.toLowerCase() === "mermaid") return diagram(ctx, code);
-  const name = language.replace(/[^\w+#.-]/g, "").toLowerCase();
+  const name = language.replaceAll(/[^\w+#.-]/g, "").toLowerCase();
   const attribute = name === "" ? "" : ` class="language-${name}"`;
   const text = code.replace(/\n$/, "");
   const highlighted = await codeHtml(text, language);

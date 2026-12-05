@@ -74,7 +74,7 @@ export const footnotes: MarkdownConfig = {
 
 /** The label of a footnote reference or definition label node (`[^label]` or `[^label]:`). */
 export function footnoteLabel(state: EditorState, node: SyntaxNode): string {
-  return state.sliceDoc(node.from, node.to).replace(/^\[\^|\]:?$/g, "");
+  return state.sliceDoc(node.from, node.to).replaceAll(/^\[\^|\]:?$/g, "");
 }
 
 /** The end of every reference to a footnote, in document order, where a back arrow lands. */

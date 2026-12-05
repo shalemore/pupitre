@@ -119,7 +119,7 @@ export function imageAddress(folder: string, path: string): string {
 /** The Markdown image that links `src` and reads as `alt`; an address holding spaces goes between angle brackets. */
 export function imageMarkdown(alt: string, src: string): string {
   // Brackets and backslashes would end the alt text early
-  const altText = alt.replace(/[\\[\]]/g, "\\$&");
+  const altText = alt.replaceAll(/[\\[\]]/g, "\\$&");
   return `![${altText}](${/\s/.test(src) ? `<${src}>` : src})`;
 }
 
@@ -203,7 +203,7 @@ const TAG_ENTITIES: Readonly<Record<string, string>> = {
 
 /** The text of an attribute, with the entities it was written with read back. */
 function attributeText(value: string): string {
-  return value.replace(
+  return value.replaceAll(
     /&(#39|amp|apos|gt|lt|quot);/g,
     (entity, name: string) => TAG_ENTITIES[name] ?? entity,
   );

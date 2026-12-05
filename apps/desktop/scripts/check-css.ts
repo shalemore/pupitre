@@ -56,7 +56,7 @@ function lineOf(text: string, index: number): number {
 }
 
 function stripComments(css: string): string {
-  return css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+  return css.replaceAll(/\/\*[\s\S]*?\*\//g, (comment) => comment.replaceAll(/[^\n]/g, " "));
 }
 
 /** The style rules that are not inside a `@layer` block. */
@@ -69,7 +69,7 @@ function unlayeredRules(css: string): { selector: string; index: number }[] {
     const char = source[index];
     if (char === "{") {
       if (depth === 0) {
-        const selector = source.slice(start, index).trim().replace(/\s+/g, " ");
+        const selector = source.slice(start, index).trim().replaceAll(/\s+/g, " ");
         const allowed =
           TOP_LEVEL_AT_RULES.some((rule) => selector.startsWith(rule)) ||
           MOTION_RULES.some((rule) => selector.startsWith(rule));

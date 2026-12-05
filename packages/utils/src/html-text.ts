@@ -11,7 +11,7 @@ const ESCAPES: Readonly<Record<string, string>> = {
  * as markup. Both quoting styles are escaped, so a value can go into either one.
  */
 export function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (character) => ESCAPES[character] ?? character);
+  return text.replaceAll(/[&<>"']/g, (character) => ESCAPES[character] ?? character);
 }
 
 /**

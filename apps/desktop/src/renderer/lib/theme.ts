@@ -116,7 +116,7 @@ function themeMetadata(name: string): ThemeMetadata {
  * Values are kept in the order declared; a theme without one is treated as light only.
  */
 export function readColorScheme(css: string): ColorScheme[] {
-  const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const source = css.replaceAll(/\/\*[\s\S]*?\*\//g, "");
   for (const [, body = ""] of source.matchAll(/(?:^|[\s,}])(?::root|html)[^{}]*\{([^{}]*)\}/gi)) {
     const declared = /(?:^|[^-a-z])color-scheme\s*:\s*([^;]+)/i.exec(body)?.[1];
     if (declared === undefined) continue;

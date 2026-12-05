@@ -25,7 +25,7 @@ export function excerptOf(markdown: string): string {
     const to = newline === -1 ? source.length : newline;
     if (!inSkippedBlock(tree, from)) {
       const text = readableTextFrom(tree, (start, end) => source.slice(start, end), from, to)
-        .replace(/\s+/g, " ")
+        .replaceAll(/\s+/g, " ")
         .trim();
       if (text !== "") lines.push(text);
     }

@@ -125,9 +125,12 @@ const ANCHOR_ATTRIBUTE = /\b(href|id|name|title)\s*=\s*(?:"([^"]*)"|'([^']*)'|([
 /** The attributes an inline `<a>` tag carries that the page needs; the first spelling wins. */
 function anchorAttributes(source: string): AnchorAttributes {
   const attributes: AnchorAttributes = {};
-  for (const [, name, quoted, single, bare] of source.matchAll(ANCHOR_ATTRIBUTE)) {
+  for (const [, rawName, quoted, single, bare] of source.matchAll(ANCHOR_ATTRIBUTE)) {
     const value = quoted ?? single ?? bare ?? "";
-    switch (name?.toLowerCase()) {
+    // The pattern always captures a name; the group only reads as optional to the type
+    const name = rawName?.toLowerCase();
+    if (name === undefined) continue;
+    switch (name) {
       case "href":
         attributes.href ??= value;
         break;

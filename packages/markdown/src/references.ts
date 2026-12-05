@@ -17,7 +17,7 @@ export interface LinkDefinition {
 
 /** A label as CommonMark compares it: trimmed, its inner whitespace collapsed, case-folded. */
 function normalizeLabel(label: string): string {
-  return label.trim().replace(/\s+/g, " ").toLowerCase();
+  return label.trim().replaceAll(/\s+/g, " ").toLowerCase();
 }
 
 /** A destination written between angle brackets drops them; any other keeps what it says. */
