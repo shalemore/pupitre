@@ -1,6 +1,7 @@
 import { Input, ScrollView, Sheet } from "@pupitre/ui";
 import type { JSX } from "@solidjs/web";
 import { Command, CommandInput, CommandItem, CommandList } from "@ui-sdk/solid/command";
+import { Option } from "effect";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 export interface PaletteSheetProps<Item> {
@@ -51,9 +52,9 @@ export function PaletteSheet<Item>(props: PaletteSheetProps<Item>) {
   useCommandInputGuard(() => input);
 
   const pick = (index: number) => {
-    const item = shown()[index];
-    if (item === undefined) return;
-    props.onPick(item);
+    const item = Option.fromNullishOr(shown()[index]);
+    if (Option.isNone(item)) return;
+    props.onPick(item.value);
     props.onClose();
   };
 

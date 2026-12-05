@@ -2,6 +2,7 @@ import type { MenuEntry } from "@pupitre/desktop-api/menu";
 import { t } from "@pupitre/i18n/solid";
 import type { Settings } from "@pupitre/settings";
 import { IconButton } from "@pupitre/ui";
+import { Option } from "effect";
 import { ArrowUpDown } from "lucide-solid";
 import { Show, type Component } from "solid-js";
 import { MenuPopup } from "@/components/menu-popup";
@@ -67,8 +68,8 @@ export const FolderSortButton: Component<{
             closing={panel.closing()}
             onSelect={(entry) => {
               panel.close();
-              const sort = SORTS.find((order) => order === entry.id);
-              if (sort !== undefined) void updateSettings({ folderSort: sort });
+              const sort = Option.fromNullishOr(SORTS.find((order) => order === entry.id));
+              if (Option.isSome(sort)) void updateSettings({ folderSort: sort.value });
             }}
             onClose={panel.close}
           />

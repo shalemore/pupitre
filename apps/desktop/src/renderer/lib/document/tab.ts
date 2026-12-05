@@ -46,5 +46,8 @@ export interface Tab {
 
 export const isTabDirty = (tab: Tab) => tab.edited || tab.missingOnDisk;
 
+/** A tab with unsaved work a draft should keep, until its changes are given up for good. */
+export const isDraftable = (tab: Tab) => !tab.discarded && isTabDirty(tab);
+
 /** A tab that shows a picture: it holds no text, so it is never saved, drafted, searched or formatted. */
 export const isImageTab = (tab: Tab) => tab.doc.path !== undefined && IMAGE_FILE.test(tab.doc.path);

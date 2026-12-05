@@ -1,11 +1,17 @@
 import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import { Option } from "effect";
 import { saveImageNextTo } from "@/lib/image-files";
+
+interface WrittenImage {
+  documentPath: string;
+  src: string;
+}
 
 interface PendingImage {
   file: File;
   /** Where the image was written, for the document path it was written for. */
-  saved?: { documentPath: string; src: string };
+  saved: Option.Option<WrittenImage>;
 }
 
 /** A written image, by the blob: URL the document still links it with. */
@@ -63,17 +69,26 @@ export interface PendingImages {
 export function createPendingImages(): PendingImages {
   const images = new Map<string, PendingImage>();
 
+  /** Whether an image was already written for the document path that now asks for it. */
+  const writtenFor = (saved: WrittenImage, documentPath: string) =>
+    saved.documentPath === documentPath;
+
+  /** Writes an image for `documentPath`, reusing the write already made for that path. */
+  const writeImageFor = async (image: PendingImage, documentPath: string) => {
+    const reused = Option.filter(image.saved, (saved) => writtenFor(saved, documentPath));
+    if (Option.isSome(reused)) return reused.value;
+    const written = { documentPath, src: await saveImageNextTo(documentPath, image.file) };
+    image.saved = Option.some(written);
+    return written;
+  };
+
   /** Writes the images `markdown` still shows, each once for the document path it belongs to. */
   const writeShown = async (markdown: string, documentPath: string): Promise<ShownImage[]> => {
     const shown = [...images].filter(([url]) => markdown.includes(url));
     return Promise.all(
       shown.map(async ([url, image]) => {
-        const saved =
-          image.saved?.documentPath === documentPath
-            ? image.saved
-            : { documentPath, src: await saveImageNextTo(documentPath, image.file) };
-        image.saved = saved;
-        return { url, src: saved.src };
+        const written = await writeImageFor(image, documentPath);
+        return { url, src: written.src };
       }),
     );
   };
@@ -81,7 +96,7 @@ export function createPendingImages(): PendingImages {
   return {
     add: (file: File): string => {
       const url = URL.createObjectURL(file);
-      images.set(url, { file });
+      images.set(url, { file, saved: Option.none() });
       return url;
     },
 

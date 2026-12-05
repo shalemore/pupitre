@@ -7,6 +7,7 @@ import {
 import { desktop } from "@pupitre/desktop-api/client";
 import { currentLocale, t } from "@pupitre/i18n/solid";
 import { debounce, fileNameOf, messageOf } from "@pupitre/utils";
+import { Match, Option } from "effect";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { reportFailure } from "@/lib/errors";
 import { withTrailingNewline } from "@/lib/file";
@@ -16,7 +17,7 @@ import { getSampleDocument } from "@/lib/samples/sample-document";
 import { settings } from "@/lib/settings";
 import { createDocumentDrafts } from "./drafts";
 import type { DocumentEditorWithImages } from "./editor";
-import { isImageTab, isTabDirty, type OpenDocument, type Tab } from "./tab";
+import { isDraftable, isImageTab, isTabDirty, type OpenDocument, type Tab } from "./tab";
 
 /** The text of a closed tab that had no file: nothing on disk holds it, so the closed tabs keep it whole. */
 interface InMemoryTab extends Omit<OpenDocument, "id" | "path"> {
@@ -60,16 +61,23 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   // nothing about drafts, and dropping the one a crash wrote would lose the work it holds
   const [startupDone, setStartupDone] = createSignal(false);
 
-  const activeTab = () => tabs().find((tab) => tab.id === activeTabId());
+  /** The open tab named by `id`, or none when no tab has it. */
+  const findTab = (id: number | undefined): Option.Option<Tab> =>
+    Option.fromNullishOr(tabs().find((tab) => tab.id === id));
+
+  /** The open tab whose document is `path`, or none when it is not open. */
+  const tabOfPath = (path: string): Option.Option<Tab> =>
+    Option.fromNullishOr(tabs().find((tab) => tab.doc.path === path));
+
+  /** The open sample document, or none while none is open. */
+  const sampleTab = (): Option.Option<Tab> =>
+    Option.fromNullishOr(tabs().find((tab) => tab.doc.isSample));
+
+  const activeTab = () => Option.getOrUndefined(findTab(activeTabId()));
   const activeDocument = () => activeTab()?.doc;
-  const isDirty = () => {
-    const tab = activeTab();
-    return tab !== undefined && isTabDirty(tab);
-  };
+  const isDirty = () => Option.exists(findTab(activeTabId()), isTabDirty);
   /** Whether any tab has unsaved changes, which is what closing the window has to ask about. */
   const hasDirtyTabs = () => tabs().some(isTabDirty);
-
-  const tabOfPath = (path: string) => tabs().find((tab) => tab.doc.path === path);
 
   const patchTab = (id: number, patch: Partial<Tab>) =>
     setTabs(tabs().map((tab) => (tab.id === id ? Object.assign({}, tab, patch) : tab)));
@@ -80,8 +88,10 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
    * keystroke; until then `edited` is what says the text has changed.
    */
   const rememberActiveText = () => {
-    const tab = activeTab();
-    if (tab === undefined || !tab.edited) return;
+    const tab = Option.getOrUndefined(
+      Option.filter(findTab(activeTabId()), (candidate) => candidate.edited),
+    );
+    if (tab === undefined) return;
     const editor = getEditor();
     if (editor === undefined) return;
     const markdown = editor.getMarkdown();
@@ -151,9 +161,9 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   /** Shows a file that was read: in the tab that already holds it, in a new one, or in place of the open document. */
   const showOpened = async (opened: OpenedDocument) => {
     const open = tabOfPath(opened.path);
-    if (open !== undefined) {
+    if (Option.isSome(open)) {
       rememberActiveText();
-      setActiveTabId(open.id);
+      setActiveTabId(open.value.id);
       return;
     }
     if (!(await makeRoom())) return;
@@ -219,7 +229,7 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   };
 
   const saveTabAs = async (id: number): Promise<boolean> => {
-    const tab = tabs().find((candidate) => candidate.id === id);
+    const tab = Option.getOrUndefined(findTab(id));
     if (tab === undefined || isImageTab(tab)) return false;
     const location = await desktop.invoke("dialog:choose-save-path", tabFileName(tab));
     if (!location) return false;
@@ -232,19 +242,20 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
 
   /** False when the file was changed elsewhere and the user chose not to overwrite it. */
   const diskMatchesKnownContent = async (tab: Tab): Promise<boolean> => {
-    const path = tab.doc.path ?? "";
-    const disk = await desktop.invoke(
-      "document:peek",
-      path,
-      MAX_CONFLICT_CHECK_BYTES,
-      tab.doc.encoding,
+    const disk = Option.fromNullishOr(
+      await desktop.invoke(
+        "document:peek",
+        tab.doc.path ?? "",
+        MAX_CONFLICT_CHECK_BYTES,
+        tab.doc.encoding,
+      ),
     );
-    if (disk === undefined || disk === tab.diskContent) return true;
-    return resolveConflict(tab, disk, () => void reloadTab(tab.id));
+    if (Option.isNone(disk) || disk.value === tab.diskContent) return true;
+    return resolveConflict(tab, disk.value, () => void reloadTab(tab.id));
   };
 
   const saveTab = async (id: number): Promise<boolean> => {
-    const tab = tabs().find((candidate) => candidate.id === id);
+    const tab = Option.getOrUndefined(findTab(id));
     if (tab === undefined || isImageTab(tab)) return false;
     const path = tab.doc.path;
     if (path === undefined) return saveTabAs(id);
@@ -319,28 +330,34 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   const canReopenTab = () => closedTabs().length > 0;
 
   /** Drops what a tab that will never come back still holds: the pictures of a text nobody shows. */
-  const forgetClosedTab = (closed: ClosedTab) => {
-    if (closed.kind === "in-memory") closed.text.pendingImages.dispose();
-  };
+  const forgetClosedTab = (closed: ClosedTab) =>
+    Match.value(closed).pipe(
+      Match.discriminator("kind")("in-memory", ({ text }) => text.pendingImages.dispose()),
+      Match.discriminator("kind")("file", () => undefined),
+      Match.exhaustive,
+    );
+
+  /** What a closing tab leaves on the closed stack: a path for a file, the whole text for one without. */
+  const closedTabOf = (tab: Tab): ClosedTab =>
+    tab.doc.path === undefined
+      ? {
+          kind: "in-memory",
+          text: {
+            folder: tab.doc.folder,
+            baseUrl: tab.doc.baseUrl,
+            lineEnding: tab.doc.lineEnding,
+            encoding: tab.doc.encoding,
+            isSample: tab.doc.isSample,
+            markdown: tab.markdown,
+            savedMarkdown: tab.savedMarkdown,
+            pendingImages: tab.pendingImages,
+          },
+        }
+      : { kind: "file", path: tab.doc.path };
 
   /** Keeps a tab that is being closed, so File › Reopen Closed Tab can bring it back. */
   const rememberClosedTab = (tab: Tab) => {
-    const closed: ClosedTab =
-      tab.doc.path === undefined
-        ? {
-            kind: "in-memory",
-            text: {
-              folder: tab.doc.folder,
-              baseUrl: tab.doc.baseUrl,
-              lineEnding: tab.doc.lineEnding,
-              encoding: tab.doc.encoding,
-              isSample: tab.doc.isSample,
-              markdown: tab.markdown,
-              savedMarkdown: tab.savedMarkdown,
-              pendingImages: tab.pendingImages,
-            },
-          }
-        : { kind: "file", path: tab.doc.path };
+    const closed = closedTabOf(tab);
     // Once the stack is full the oldest tabs make room for the one just closed
     const kept = [...closedTabs(), closed];
     for (const gone of kept.slice(0, Math.max(kept.length - CLOSED_TAB_LIMIT, 0))) {
@@ -349,10 +366,18 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
     setClosedTabs(kept.slice(-CLOSED_TAB_LIMIT));
   };
 
+  /**
+   * Whether the tab on show must be copied out of the editor before it leaves: a text that exists
+   * nowhere else is captured whole, and a small file is compared now so an undo back to the saved
+   * version does not ask about changes.
+   */
+  const needsTextCaptured = (tab: Tab, smallFile: boolean) =>
+    tab.id === activeTabId() && (tab.doc.path === undefined || smallFile);
+
   /** Closes one tab, asking first about its unsaved changes; the next one takes its place and the last leaves the welcome screen. */
   const closeTab = async (id: number) => {
     const index = tabs().findIndex((tab) => tab.id === id);
-    const tab = tabs()[index];
+    const tab = Option.getOrUndefined(findTab(id));
     if (tab === undefined) return;
     // A text that exists nowhere else has to be captured before the editor stops showing it; a
     // file-backed tab is saved from the editor or read again when it reopens. A small file is
@@ -360,15 +385,15 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
     const editor = tab.id === activeTabId() ? getEditor() : undefined;
     const smallFile =
       editor !== undefined && editor.getMarkdownLength() <= MAX_SAVED_CHECK_CHARACTERS;
-    if (tab.id === activeTabId() && (tab.doc.path === undefined || smallFile)) rememberActiveText();
+    if (needsTextCaptured(tab, smallFile)) rememberActiveText();
     // Copying the text may have shown an undo back to the saved version, so ask about the tab as it is now
-    const current = tabs().find((candidate) => candidate.id === id);
+    const current = Option.getOrUndefined(findTab(id));
     if (current === undefined) return;
     // A close the user cancelled leaves no tab behind to bring back
     if (!(await confirmCloseTab(current))) return;
     // The prompt may have saved the tab under a path it did not have before, which replaces the tab
     // it was asked about: what comes back is the one the signal holds now, file and all
-    const closedTab = tabs().find((candidate) => candidate.id === id);
+    const closedTab = Option.getOrUndefined(findTab(id));
     if (closedTab === undefined) return;
     // A file is read again when it reopens, so nothing of it is kept; a text that exists nowhere
     // else keeps its pictures too, or the links a later save writes would point at revoked URLs
@@ -404,29 +429,17 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
 
   const activateTab = (id: number) => {
     if (id === activeTabId()) return;
-    if (tabs().some((tab) => tab.id === id)) {
+    if (Option.isSome(findTab(id))) {
       rememberActiveText();
       setActiveTabId(id);
     }
   };
 
-  /**
-   * Brings the tab that was closed last back. Its file is read again, so a document changed or
-   * deleted on disk comes back as it is now, or reports the failure the way opening it would.
-   */
-  const reopenTab = async () => {
-    const closed = closedTabs().at(-1);
-    if (closed === undefined) return;
-    // The tab is spent even when its file cannot be read any more, so the next press reaches further back
-    setClosedTabs(closedTabs().slice(0, -1));
-    if (closed.kind === "file") {
-      await openPath(closed.path);
-      return;
-    }
-    const { text } = closed;
+  /** Reopens a tab that had no file, bringing its text and pictures back as unsaved work. */
+  const reopenInMemory = async (text: InMemoryTab) => {
     if (!(await makeRoom())) return;
-    // Reopening brings the text of a discarded close back as unsaved work rather than as a file, and
-    // the pictures it links come with it, so a save of it writes the images it shows
+    // A discarded close comes back as unsaved work rather than as a file, and the pictures it links
+    // come with it, so a save of it writes the images it shows
     addTab(
       {
         path: undefined,
@@ -442,15 +455,31 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
     );
   };
 
+  /**
+   * Brings the tab that was closed last back. Its file is read again, so a document changed or
+   * deleted on disk comes back as it is now, or reports the failure the way opening it would.
+   */
+  const reopenTab = async () => {
+    const closed = Option.fromNullishOr(closedTabs().at(-1));
+    if (Option.isNone(closed)) return;
+    // The tab is spent even when its file cannot be read any more, so the next press reaches further back
+    setClosedTabs(closedTabs().slice(0, -1));
+    await Match.value(closed.value).pipe(
+      Match.discriminator("kind")("file", ({ path }) => openPath(path)),
+      Match.discriminator("kind")("in-memory", ({ text }) => reopenInMemory(text)),
+      Match.exhaustive,
+    );
+  };
+
   /** Moves the active tab by `step`, wrapping around; one tab has nowhere to go. */
   const cycleTab = (step: number) => {
     const open = tabs();
     if (open.length < 2) return;
     const index = open.findIndex((tab) => tab.id === activeTabId());
-    const next = open[(index + step + open.length) % open.length];
-    if (next !== undefined) {
+    const next = Option.fromNullishOr(open[(index + step + open.length) % open.length]);
+    if (Option.isSome(next)) {
       rememberActiveText();
-      setActiveTabId(next.id);
+      setActiveTabId(next.value.id);
     }
   };
 
@@ -469,9 +498,9 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   /** Returns the failure message when the file can't be opened; with `showError` the user is also told in a dialog. */
   const openPath = async (path: string, showError = true): Promise<string | undefined> => {
     const alreadyOpen = tabOfPath(path);
-    if (alreadyOpen !== undefined) {
+    if (Option.isSome(alreadyOpen)) {
       rememberActiveText();
-      setActiveTabId(alreadyOpen.id);
+      setActiveTabId(alreadyOpen.value.id);
       return undefined;
     }
     try {
@@ -493,16 +522,16 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   };
 
   const openSample = async () => {
-    const sample = tabs().find((tab) => tab.doc.isSample);
-    if (sample !== undefined) {
-      setActiveTabId(sample.id);
+    const sample = sampleTab();
+    if (Option.isSome(sample)) {
+      setActiveTabId(sample.value.id);
       return;
     }
     const markdown = await getSampleDocument(currentLocale());
     // Opening it twice while the document was loading still leaves one tab
-    const opened = tabs().find((tab) => tab.doc.isSample);
-    if (opened !== undefined) {
-      setActiveTabId(opened.id);
+    const opened = sampleTab();
+    if (Option.isSome(opened)) {
+      setActiveTabId(opened.value.id);
       return;
     }
     if (!(await makeRoom())) return;
@@ -520,12 +549,14 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
         // newline, so only the file itself tells whether a save has to ask about a change elsewhere
         const onDisk =
           draft.path === undefined
-            ? undefined
-            : await desktop.invoke(
-                "document:peek",
-                draft.path,
-                MAX_CONFLICT_CHECK_BYTES,
-                draft.encoding,
+            ? Option.none<string>()
+            : Option.fromNullishOr(
+                await desktop.invoke(
+                  "document:peek",
+                  draft.path,
+                  MAX_CONFLICT_CHECK_BYTES,
+                  draft.encoding,
+                ),
               );
         const tab: Tab = {
           id: nextTabId++,
@@ -542,7 +573,7 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
           savedMarkdown: draft.savedMarkdown,
           edited: draft.markdown !== draft.savedMarkdown,
           missingOnDisk: false,
-          diskContent: onDisk ?? "",
+          diskContent: Option.getOrElse(onDisk, () => ""),
           discarded: false,
           pendingImages: createPendingImages(),
         };
@@ -564,20 +595,27 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
     setActiveTabId(active?.id);
   };
 
+  /** The draft an earlier session left, or none when nothing was saved or it cannot be read. */
+  const readStartupDraft = (): Promise<Option.Option<DraftSession>> =>
+    desktop
+      .invoke("draft:read")
+      .then((draft) => Option.fromNullishOr(draft))
+      .catch(() => Option.none<DraftSession>());
+
   /**
    * When the window opens, what the user was editing comes back as tabs, then the file it was
    * launched with opens beside them, and a session with neither follows the "On startup" setting.
    */
   const restoreOnStartup = async () => {
-    const draft = await desktop.invoke("draft:read").catch(() => null);
-    if (draft) await restoreDraft(draft);
+    const draft = await readStartupDraft();
+    if (Option.isSome(draft)) await restoreDraft(draft.value);
     const { launchFile } = desktop.initialState;
     const { startup } = settings();
     const [lastFile] = recentFiles();
     // A file the window was opened with is what the user just asked for, so it comes to the front
     // with the recovered tabs behind it rather than being dropped for them
     if (launchFile !== undefined) void openPath(launchFile);
-    else if (draft === null) {
+    else if (Option.isNone(draft)) {
       if (startup === "new-file") void newDocument();
       else if (startup === "last-file" && lastFile !== undefined) void openPath(lastFile);
     }
@@ -624,35 +662,45 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
     }
   };
 
+  /** Reads the file again for a reload; an unreadable file leaves the tab as it is. */
+  const readReload = async (path: string): Promise<Option.Option<OpenedDocument>> =>
+    Option.fromNullishOr(await desktop.invoke("document:read", path).catch(() => undefined));
+
   const reloadTab = async (id: number) => {
-    const tab = tabs().find((candidate) => candidate.id === id);
-    const path = tab?.doc.path;
-    if (tab === undefined || path === undefined) return;
-    const opened = await desktop.invoke("document:read", path).catch(() => undefined);
-    if (!opened) return;
-    showReloaded(tab, opened);
+    const tab = Option.getOrUndefined(findTab(id));
+    if (tab === undefined) return;
+    const path = tab.doc.path;
+    if (path === undefined) return;
+    const opened = await readReload(path);
+    if (Option.isNone(opened)) return;
+    showReloaded(tab, opened.value);
   };
+
+  /** Reads a changed file; a read that fails means the file is gone. */
+  const readDiskChange = async (path: string): Promise<Option.Option<OpenedDocument>> =>
+    Option.fromNullishOr(await desktop.invoke("document:read", path).catch(() => undefined));
 
   /** Applies an edit made to the file elsewhere; a tab with unsaved changes of its own asks which version to keep. */
   const handleDiskChange = async (path: string) => {
-    if (askingAboutDisk || tabOfPath(path) === undefined) return;
-    const opened = await desktop.invoke("document:read", path).catch(() => undefined);
+    if (askingAboutDisk || Option.isNone(tabOfPath(path))) return;
+    const opened = await readDiskChange(path);
     // The tab may have been closed while the file was read
     const tab = tabOfPath(path);
-    if (tab === undefined) return;
-    if (!opened) return handleDeletion(path);
+    if (Option.isNone(tab)) return;
+    const current = tab.value;
+    if (Option.isNone(opened)) return handleDeletion(path);
     // The file is back, so what is on disk decides again whether there are unsaved changes
-    const back = { ...tab, missingOnDisk: false };
+    const back = { ...current, missingOnDisk: false };
     patchTab(back.id, { missingOnDisk: false });
-    if (opened.content === back.diskContent) return;
+    if (opened.value.content === back.diskContent) return;
 
-    const reload = () => showReloaded(back, opened);
+    const reload = () => showReloaded(back, opened.value);
     if (!isTabDirty(back)) return reload();
-    if (await resolveConflict(back, opened.content, reload)) await saveTab(back.id);
+    if (await resolveConflict(back, opened.value.content, reload)) await saveTab(back.id);
   };
 
   const handleDeletion = async (path: string) => {
-    const tab = tabOfPath(path);
+    const tab = Option.getOrUndefined(tabOfPath(path));
     if (tab === undefined || tab.missingOnDisk) return;
     if (await desktop.invoke("document:exists", path)) return;
     askingAboutDisk = true;
@@ -667,7 +715,7 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
 
   /** Follows a file that was renamed in the folder tree: the tab keeps its text and history, only where it lives changes. */
   const handleRename = async (oldPath: string, newPath: string) => {
-    const tab = tabOfPath(oldPath);
+    const tab = Option.getOrUndefined(tabOfPath(oldPath));
     if (tab === undefined) return;
     const location = await desktop.invoke("path:locate", newPath);
     patchTab(tab.id, { doc: { ...tab.doc, ...location } });
@@ -725,7 +773,7 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   // from the tabs before startup has finished, so the answer is undefined until what an earlier
   // session left has been restored; an empty session then says nothing about the draft on disk
   createEffect(
-    () => (startupDone() ? tabs().some((tab) => !tab.discarded && isTabDirty(tab)) : undefined),
+    () => (startupDone() ? tabs().some(isDraftable) : undefined),
     (hasDraft) => {
       if (hasDraft === undefined) return;
       if (!hasDraft) {

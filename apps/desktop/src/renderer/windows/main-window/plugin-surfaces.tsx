@@ -1,5 +1,6 @@
 import type { PluginInfo } from "@pupitre/desktop-api";
 import type { Permission, PointerKind, PointerSample, SurfaceKind } from "@pupitre/plugin-sdk";
+import { Option } from "effect";
 import { createEffect, createSignal, For, onSettled, Show, type Component } from "solid-js";
 import { isSurfaceError, isSurfaceReady, surfaceTheme } from "@/lib/plugin-surface";
 import { plugins } from "@/lib/plugins";
@@ -18,7 +19,8 @@ const SurfaceHost: Component<{ id: string; kind: SurfaceKind }> = (props) => {
   let frame: HTMLIFrameElement | undefined;
   const [ready, setReady] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
-  const plugin = () => plugins().find((entry) => entry.id === props.id);
+  const plugin = () => Option.fromNullishOr(plugins().find((entry) => entry.id === props.id));
+  const shownPlugin = () => (failed() ? Option.none<PluginInfo>() : plugin());
 
   const post = (message: Record<string, unknown>) => {
     frame?.contentWindow?.postMessage(
@@ -101,11 +103,11 @@ const SurfaceHost: Component<{ id: string; kind: SurfaceKind }> = (props) => {
   });
 
   return (
-    <Show when={!failed() && plugin()}>
+    <Show when={Option.getOrUndefined(shownPlugin())} keyed>
       {(info) => (
         <iframe
           ref={(element) => (frame = element)}
-          src={surfaceUrl(info(), props.kind)}
+          src={surfaceUrl(info, props.kind)}
           title=""
           sandbox="allow-scripts"
           referrerpolicy="no-referrer"
