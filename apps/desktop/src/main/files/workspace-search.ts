@@ -7,6 +7,7 @@ import type {
   WorkspaceSearchOptions,
   WorkspaceSearchResponse,
 } from "@pupitre/desktop-api";
+import { Option, Result } from "effect";
 import { nameCollator } from "@shared/name-collator";
 import { decodeBestEffort } from "./encoding";
 import { isWorkspaceDocument, isWorkspaceFolder, relativeTo } from "./workspace-files";
@@ -38,14 +39,13 @@ function isFull(search: Search): boolean {
   return search.files.length >= MAX_FILES || search.matches >= MAX_MATCHES;
 }
 
-/** The query as a global pattern, or undefined when the user wrote a regular expression that is not one. */
-function searchPattern(query: string, options: WorkspaceSearchOptions): RegExp | undefined {
+/** The query as a global pattern; none when the user wrote a regular expression that is not one. */
+function searchPattern(query: string, options: WorkspaceSearchOptions): Option.Option<RegExp> {
   const source = options.regexp ? query : RegExp.escape(query);
-  try {
-    return new RegExp(source, options.caseSensitive ? "g" : "gi");
-  } catch {
-    return undefined;
-  }
+  return Result.match(
+    Result.try(() => new RegExp(source, options.caseSensitive ? "g" : "gi")),
+    { onSuccess: Option.some, onFailure: () => Option.none() },
+  );
 }
 
 /** Whether the character at `index` is part of a word; text outside the line is an edge. */
@@ -98,19 +98,19 @@ function matchesInText(
   return matches;
 }
 
-/** The text of a document in a folder, or undefined for a file too large to read or not text at all. */
-async function readSearchableFile(path: string): Promise<string | undefined> {
+/** The text of a document in a folder; none for a file too large to read or one that cannot be read. */
+async function readSearchableFile(path: string): Promise<Option.Option<string>> {
   try {
-    if ((await stat(path)).size > MAX_FILE_BYTES) return undefined;
-    return decodeBestEffort(await readFile(path));
+    if ((await stat(path)).size > MAX_FILE_BYTES) return Option.none();
+    return Option.fromNullishOr(decodeBestEffort(await readFile(path)));
   } catch {
     // A file that cannot be read only costs the matches it could have held
-    return undefined;
+    return Option.none();
   }
 }
 
 async function searchFile(search: Search, path: string): Promise<void> {
-  const text = await readSearchableFile(path);
+  const text = Option.getOrUndefined(await readSearchableFile(path));
   if (text === undefined) return;
   const matches = matchesInText(
     text,
@@ -155,7 +155,7 @@ export async function searchWorkspace(
   options: WorkspaceSearchOptions,
 ): Promise<WorkspaceSearchResponse> {
   if (query === "") return { kind: "ok", files: [] };
-  const pattern = searchPattern(query, options);
+  const pattern = Option.getOrUndefined(searchPattern(query, options));
   if (pattern === undefined) return { kind: "invalid-regexp" };
   const search: Search = {
     root,

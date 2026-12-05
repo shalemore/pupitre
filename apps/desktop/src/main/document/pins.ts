@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import type { PinnedEntry } from "@pupitre/desktop-api";
-import { Option } from "effect";
+import { Array as EffectArray, Option } from "effect";
 import { z } from "zod";
 import { pinKeyOf } from "@shared/pins";
 import { isInside } from "../is-inside";
@@ -40,23 +40,23 @@ export async function readPins(root: string): Promise<PinnedEntry[]> {
   const file = pinsFileSchema.parse(readJsonFile(join(root, PINS_FILE)));
   const keys = keysIn(root, file.paths);
   const pins = await Promise.all(
-    keys.map(async (key): Promise<PinnedEntry | undefined> => {
+    keys.map(async (key): Promise<Option.Option<PinnedEntry>> => {
       const path = resolve(root, key);
       try {
         const info = await stat(path);
-        return {
+        return Option.some({
           name: basename(path),
           path,
           kind: info.isDirectory() ? "directory" : "file",
           relative: key,
-        };
+        });
       } catch {
         // The entry was moved or deleted elsewhere; its pin waits for it to return.
-        return undefined;
+        return Option.none();
       }
     }),
   );
-  return pins.filter((pin): pin is PinnedEntry => pin !== undefined);
+  return EffectArray.getSomes(pins);
 }
 
 /** Replaces the pins of a folder; paths outside the folder are ignored. */
