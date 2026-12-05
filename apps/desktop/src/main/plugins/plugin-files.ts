@@ -11,6 +11,7 @@ import {
   pluginIdSchema,
 } from "@pupitre/plugin-sdk";
 import { isRecord } from "@pupitre/utils";
+import { Option } from "effect";
 import { z } from "zod";
 import { isInside } from "../is-inside";
 import { readJsonFile, writeJsonFile } from "../json-file";
@@ -186,24 +187,15 @@ function assertPlainTree(folder: string): void {
   }
 }
 
-function parseSemver(version: string): [number, number, number] | undefined {
+function parseSemver(version: string): Option.Option<[number, number, number]> {
   const clean = version.trim().split(/[-+]/, 1)[0];
-  if (clean === undefined) return undefined;
+  if (clean === undefined) return Option.none();
   const parts = clean.split(".");
-  if (parts.length !== 3) return undefined;
-  const nums = parts.map((p) => (/^\d+$/.test(p) ? Number(p) : Number.NaN));
-  const [major, minor, patch] = nums;
-  if (
-    major === undefined ||
-    minor === undefined ||
-    patch === undefined ||
-    !Number.isInteger(major) ||
-    !Number.isInteger(minor) ||
-    !Number.isInteger(patch)
-  ) {
-    return undefined;
-  }
-  return [major, minor, patch];
+  if (parts.length !== 3) return Option.none();
+  const [major, minor, patch] = parts.map((part) => (/^\d+$/.test(part) ? Number(part) : NaN));
+  if (major === undefined || minor === undefined || patch === undefined) return Option.none();
+  const isVersion = [major, minor, patch].every((part) => Number.isInteger(part));
+  return isVersion ? Option.some([major, minor, patch]) : Option.none();
 }
 
 function compareSemver(a: [number, number, number], b: [number, number, number]): number {
@@ -212,42 +204,48 @@ function compareSemver(a: [number, number, number], b: [number, number, number])
   return a[2] - b[2];
 }
 
+/** The first version a caret range no longer allows: the next minor, unless the major is 0. */
+function caretUpperBound(base: [number, number, number]): [number, number, number] {
+  if (base[0] > 0) return [base[0] + 1, 0, 0];
+  if (base[1] > 0) return [0, base[1] + 1, 0];
+  return [0, 0, base[2] + 1];
+}
+
 function satisfiesComparator(actual: [number, number, number], token: string): boolean {
   if (token === "*" || token === "x") return true;
   if (token.startsWith("^")) {
-    const base = parseSemver(token.slice(1));
+    const base = Option.getOrUndefined(parseSemver(token.slice(1)));
     if (base === undefined) return false;
     if (compareSemver(actual, base) < 0) return false;
-    const upper: [number, number, number] =
-      base[0] > 0 ? [base[0] + 1, 0, 0] : base[1] > 0 ? [0, base[1] + 1, 0] : [0, 0, base[2] + 1];
-    return compareSemver(actual, upper) < 0;
+    return compareSemver(actual, caretUpperBound(base)) < 0;
   }
   if (token.startsWith("~")) {
-    const base = parseSemver(token.slice(1));
+    const base = Option.getOrUndefined(parseSemver(token.slice(1)));
     if (base === undefined) return false;
-    return compareSemver(actual, base) >= 0 && compareSemver(actual, [base[0], base[1] + 1, 0]) < 0;
+    const upper: [number, number, number] = [base[0], base[1] + 1, 0];
+    return compareSemver(actual, base) >= 0 && compareSemver(actual, upper) < 0;
   }
-  const match = /^(>=|<=|>|<|=)?(.*)$/.exec(token);
-  if (match === null) return false;
-  const target = parseSemver(match[2] ?? "");
+  // "1.2.3", "=1.2.3", ">=1.2.3" and the three other shapes: the operator, then the version
+  const [, operator = "", version = ""] = /^(>=|<=|>|<|=)?(.*)$/u.exec(token) ?? [];
+  const target = Option.getOrUndefined(parseSemver(version));
   if (target === undefined) return false;
-  const cmp = compareSemver(actual, target);
-  switch (match[1]) {
+  const comparison = compareSemver(actual, target);
+  switch (operator) {
     case ">=":
-      return cmp >= 0;
+      return comparison >= 0;
     case "<=":
-      return cmp <= 0;
+      return comparison <= 0;
     case ">":
-      return cmp > 0;
+      return comparison > 0;
     case "<":
-      return cmp < 0;
+      return comparison < 0;
     default:
-      return cmp === 0;
+      return comparison === 0;
   }
 }
 
 export function satisfiesPupitreEngine(appVersion: string, range: string): boolean {
-  const actual = parseSemver(appVersion);
+  const actual = Option.getOrUndefined(parseSemver(appVersion));
   if (actual === undefined) return true;
   return range.split("||").some((part) => {
     const tokens = part
