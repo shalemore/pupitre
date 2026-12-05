@@ -3,9 +3,9 @@ import { rmSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { HistoryEntry } from "@pupitre/desktop-api";
+import { Result, Schema } from "effect";
 import { app } from "electron";
 import log from "electron-log/main";
-import { z } from "zod";
 import { readJsonFile, writeJsonFile } from "../json-file";
 
 const MAX_VERSIONS_PER_DOCUMENT = 20;
@@ -20,21 +20,27 @@ export const MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024;
  * The id names the snapshot file, so it can hold neither a separator nor a dot: an index edited by
  * hand must not be able to read a file outside the folder of the document it names.
  */
-const entrySchema = z.strictObject({
-  id: z.string().regex(/^[0-9A-Za-z-]+$/),
-  savedAt: z.number(),
-  bytes: z.number(),
+const entrySchema = Schema.Struct({
+  id: Schema.String.check(
+    Schema.makeFilter((value) => /^[0-9A-Za-z-]+$/.test(value), {
+      message: "must name a file the history folder can hold",
+    }),
+  ),
+  savedAt: Schema.Number,
+  bytes: Schema.Number,
 });
 
-const documentSchema = z.strictObject({
-  path: z.string(),
+const documentSchema = Schema.Struct({
+  path: Schema.String,
   /** Newest first, which is the order they are listed in and the order the limit drops them from. */
-  entries: z.array(entrySchema),
+  entries: Schema.mutableKey(Schema.mutable(Schema.Array(entrySchema))),
 });
 
-const indexSchema = z.record(z.string(), documentSchema);
+const indexSchema = Schema.Record(Schema.String, documentSchema);
 
-type DocumentHistory = z.infer<typeof documentSchema>;
+const decodeIndex = Schema.decodeUnknownResult(indexSchema, { onExcessProperty: "error" });
+
+type DocumentHistory = typeof documentSchema.Type;
 
 /** The versions of every document, under the hash of its path. */
 type HistoryIndex = Record<string, DocumentHistory>;
@@ -70,8 +76,8 @@ function keyOf(path: string): string {
 /** What is known of the versions; a file that cannot be read as an index leaves nothing to list. */
 function historyIndex(): HistoryIndex {
   if (index === undefined) {
-    const parsed = indexSchema.safeParse(readJsonFile(indexPath()));
-    index = parsed.success ? parsed.data : {};
+    const parsed = decodeIndex(readJsonFile(indexPath()));
+    index = Result.isSuccess(parsed) ? { ...parsed.success } : {};
   }
   return index;
 }

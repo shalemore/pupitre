@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Option, Result, Schema } from "effect";
 import type { Plugin } from "vite";
-import { z } from "zod";
 
 /**
  * Writes THIRD-PARTY-NOTICES.txt next to the bundle: the license text of every npm package that
@@ -9,12 +9,14 @@ import { z } from "zod";
  * minifying drops the comments that carried it.
  */
 
-const packageSchema = z.object({
-  name: z.string(),
-  version: z.string(),
-  license: z.union([z.string(), z.object({ type: z.string() })]).optional(),
-  homepage: z.string().optional(),
+const packageSchema = Schema.Struct({
+  name: Schema.String,
+  version: Schema.String,
+  license: Schema.optional(Schema.Union([Schema.String, Schema.Struct({ type: Schema.String })])),
+  homepage: Schema.optional(Schema.String),
 });
+
+const decodePackage = Schema.decodeUnknownResult(packageSchema);
 
 /** Said under the package, for the licenses that ask for more than their text. */
 const NOTES: Record<string, string> = {
@@ -25,15 +27,15 @@ const NOTES: Record<string, string> = {
 };
 
 /** The folder of the package a bundled module belongs to, such as node_modules/@scope/name. */
-function packageRoot(moduleId: string): string | undefined {
+function packageRoot(moduleId: string): Option.Option<string> {
   const path = moduleId.replace(/\?.*$/, "").replaceAll("\\", "/");
   const marker = "/node_modules/";
   const at = path.lastIndexOf(marker);
-  if (at === -1) return undefined;
+  if (at === -1) return Option.none();
   const [first, second] = path.slice(at + marker.length).split("/");
-  if (first === undefined) return undefined;
+  if (first === undefined) return Option.none();
   const name = first.startsWith("@") ? `${first}/${second}` : first;
-  return path.slice(0, at + marker.length + name.length);
+  return Option.some(path.slice(0, at + marker.length + name.length));
 }
 
 function licenseText(folder: string): string {
@@ -44,7 +46,9 @@ function licenseText(folder: string): string {
 }
 
 function describe(folder: string): string {
-  const info = packageSchema.parse(JSON.parse(readFileSync(join(folder, "package.json"), "utf8")));
+  const parsed = decodePackage(JSON.parse(readFileSync(join(folder, "package.json"), "utf8")));
+  if (Result.isFailure(parsed)) throw new Error(`${folder}: ${parsed.failure.message}`);
+  const info = parsed.success;
   const license =
     typeof info.license === "object" ? info.license.type : (info.license ?? "unknown license");
   const label = license.startsWith("(") ? license : `(${license})`;
@@ -63,7 +67,7 @@ export function thirdPartyNotices(): Plugin {
       for (const output of Object.values(bundle)) {
         if (output.type !== "chunk") continue;
         for (const id of output.moduleIds) {
-          const folder = packageRoot(id);
+          const folder = Option.getOrUndefined(packageRoot(id));
           if (folder !== undefined) folders.add(folder);
         }
       }

@@ -144,8 +144,8 @@ name in settings. `apps/desktop/src/renderer/lib/theme.ts` finds them with `impo
 active one into the `document-theme` layer at runtime, so a theme needs no build step. How to write
 one is in the `theming-pupitre` skill.
 
-Settings live in the main process, in `settings.json` under `userData`, validated with the zod
-schema in `packages/settings/src/settings.ts`. Every window gets the same snapshot through `settings:changed`,
+Settings live in the main process, in `settings.json` under `userData`, validated with the Effect
+`Schema` in `packages/settings/src/settings.ts`. Every window gets the same snapshot through `settings:changed`,
 including the window that changed it. An open folder can carry its own `.pupitre/settings.json`,
 laid over the global values key by key and written by the first change made while it is open.
 

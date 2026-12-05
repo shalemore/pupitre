@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 /**
  * A draft comes back from a file a crash may have cut short, so a host reads one only when it is
  * whole. The schema sits apart from the contract that declares the type: the preload script
- * bundles everything the contract pulls at runtime, and it cannot load zod.
+ * bundles everything the contract pulls at runtime, so a schema library stays out of it.
  */
 const draftSchema = Schema.Struct({
   path: Schema.optional(Schema.String),

@@ -8,5 +8,5 @@ export default defineConfig({
   // The package is ESM, so `.js` names are enough; the defaults would add `.mjs` and `.d.mts`
   outExtensions: () => ({ js: ".js", dts: ".d.ts" }),
   // A plugin brings these; the SDK keeps them as imports rather than a second copy
-  deps: { neverBundle: ["zod", /^@codemirror\//] },
+  deps: { neverBundle: ["effect", /^@codemirror\//] },
 });

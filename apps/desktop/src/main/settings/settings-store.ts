@@ -10,7 +10,7 @@ import {
   SETTING_KEYS,
   type SettingKey,
   type Settings,
-  settingsFileSchema,
+  parseSettingsFile,
   splitSidebarState,
   withoutSetting,
   WORKSPACE_FILE,
@@ -68,7 +68,7 @@ function dropLegacyState(settings: Record<string, unknown>): boolean {
 /** The settings file at `path`, parsed and migrated; `exists` is false when there was none. */
 function readSettingsFile(path: string): { settings: Record<string, unknown>; exists: boolean } {
   const raw = readJsonFile(path);
-  const settings = settingsFileSchema.parse(raw);
+  const settings = parseSettingsFile(raw);
   // Drop what an older version left behind before anything is synced again
   if (raw !== undefined && dropLegacyState(settings)) writeJsonFile(path, settings);
   return { settings, exists: raw !== undefined };

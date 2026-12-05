@@ -1,5 +1,5 @@
 import { debounce } from "@pupitre/utils";
-import { z } from "zod";
+import { Result, Schema } from "effect";
 
 export interface DocumentPosition {
   /** Offset of the caret in the text. */
@@ -22,19 +22,20 @@ const WRITE_DELAY = 400;
 /** Only the documents read last keep a place; past this, the oldest entry makes room for the new one. */
 const MAX_ENTRIES = 200;
 
-const storedPositionSchema = z.object({
-  path: z.string(),
-  caret: z.number().nonnegative(),
-  topLine: z.number().nonnegative(),
-  topOffset: z.number(),
+const storedPositionSchema = Schema.Struct({
+  path: Schema.String,
+  caret: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+  topLine: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+  topOffset: Schema.Number,
 });
-const storedPositionsSchema = z.array(storedPositionSchema);
+const storedPositionsSchema = Schema.mutable(Schema.Array(storedPositionSchema));
+const decodePositions = Schema.decodeUnknownResult(storedPositionsSchema);
 
 function readPositions(): StoredPosition[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    const parsed = storedPositionsSchema.safeParse(stored);
-    return parsed.success ? parsed.data : [];
+    const parsed = decodePositions(stored);
+    return Result.isSuccess(parsed) ? parsed.success : [];
   } catch {
     // Storage that cannot be read or holds no JSON only costs the places, never a document
     return [];

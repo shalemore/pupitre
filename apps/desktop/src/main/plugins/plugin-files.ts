@@ -47,7 +47,7 @@ export const settingsMetaFields = {
   ),
 } as const;
 
-export const settingsMetaSchema = Schema.Struct(settingsMetaFields);
+const settingsMetaSchema = Schema.Struct(settingsMetaFields);
 
 /** What a plugin declared about its settings, without the values the user chose. */
 export type StoredSettingsMeta = typeof settingsMetaSchema.Type;

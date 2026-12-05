@@ -78,18 +78,18 @@ export default defineConfig({
 });
 ```
 
-The SDK and zod are bundled into that file; the host provides neither.
+The SDK and effect are bundled into that file; the host provides neither.
 
 ## A plugin
 
 ```js
 import { definePlugin, defineSettings } from "@pupitre/plugin-sdk";
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
 const settings = defineSettings({
-  schema: z.object({
-    suffix: z.string().default(""),
-    notify: z.boolean().default(true),
+  schema: Schema.Struct({
+    suffix: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+    notify: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   }),
   title: { en: "Word Count", "zh-CN": "字数统计" },
   fields: {
@@ -142,8 +142,8 @@ through CodeMirror transactions, so undo keeps working.
 
 ## Settings
 
-`defineSettings` takes a zod object, the text around it, and optional titles per field. The host
-converts the schema to JSON Schema and the Plugins page draws a form for the fields it can draw:
+`defineSettings` takes an Effect `Schema` object, the text around it, and optional titles per
+field. The host converts the schema to JSON Schema and the Plugins page draws a form for the fields it can draw:
 booleans, numbers, strings and string enums. Everything the user sees for a plugin's settings comes
 from the plugin, in its own `LocalizedText`; the app's dictionaries only hold the page around it.
 
@@ -260,7 +260,7 @@ source and are reviewed with it. A third-party plugin never gets this entry poin
 - The only API is `window.__pupitre` from `preload/plugin.ts`: `invoke`, `onSettings` and
   `onCommand`. Nothing from `window.desktop` reaches the page.
 - Every `invoke` is checked for the sending window, the plugin's enabled state, its manifest and
-  the permissions the user granted, and its parameters are validated with zod.
+  the permissions the user granted, and its parameters are validated with `Schema`.
 - Network access is HTTPS only, goes through the main process and is capped at 5 MiB per response.
   The plugin page's CSP keeps `connect-src 'none'`.
 - Plugin files are served by a custom scheme from the plugin's own session. Every path is resolved

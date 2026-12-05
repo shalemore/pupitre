@@ -77,8 +77,9 @@ is gained. Pure mapping, formatting and names stay ordinary functions.
   `Schema.Literals`, `Schema.Union`, `Schema.optional`, `Schema.optionalKey`. Decode at the
   boundary with `Schema.decodeUnknownSync` (a bad value throws) or `Schema.decodeUnknownResult`
   (a bad value is data); infer the type with `typeof schema.Type`. Encode before writing to disk
-  when the encoded shape differs. The zod schemas still in the tree are being moved over — do not
-  add a new one, and do not keep two schemas of the same shape.
+  when the encoded shape differs. There is no second validation library: `schema.json` files that
+  describe a format to its authors stay JSON Schema, and the loader states the same shape in
+  `Schema`.
 - The whole `Effect` runtime (`Effect.gen`, `Layer`, `ManagedRuntime`, `Fiber`, `PubSub`,
   `Schedule`) is not part of the renderer. In the main process it is allowed where orchestration
   genuinely has concurrency, retry or cancel semantics; a `Semaphore` or a `Ref` beats a promise
@@ -250,8 +251,10 @@ than waiting for a review to notice it.
   so that File › Version History can bring one back.
 - Windows run with `sandbox: true` and `contextIsolation: true`. External URLs open in the system
   browser through `setWindowOpenHandler`; never load remote content into an app window.
-- Settings live in the main process (`settings.json` in `userData`) and are validated with the zod
-  schema in `packages/settings/src/settings.ts`. Every window receives the same snapshot through the
+- Settings live in the main process (`settings.json` in `userData`) and are validated with the
+  Effect `Schema` in `packages/settings/src/settings.ts`; a value the file gets wrong falls back to
+  the setting's own default. Every window receives the same snapshot through the
+  `settings:changed` broadcast, including the window that made the change. Every window receives the same snapshot through the
   `settings:changed` broadcast, including the window that made the change.
 - A folder can have its own settings in `.pupitre/settings.json` (`WORKSPACE_FILE`), in the format
   of the global file. Its values are laid over the global ones key by key, and resetting one in a
@@ -290,8 +293,8 @@ than waiting for a review to notice it.
 - Text a plugin shows — its manifest name and description, setting titles, command titles — lives
   in the plugin's own `LocalizedText` and is resolved with `localize`. Only app chrome (the Plugins
   page, permission names) belongs in the app's dictionaries.
-- A plugin's settings and commands are its own: zod schema, defaults, titles and command text all
-  come from the plugin. The host stores settings and draws the form; the palette groups commands
+- A plugin's settings and commands are its own: the Effect `Schema`, its defaults, the titles and
+  the command text all come from the plugin. The host stores settings and draws the form; the palette groups commands
   under the plugin's localized name and runs them in its host window.
 - The app owns the visual surfaces. A stylesheet goes into the `plugin` layer scoped to
   `.md-document`; the background and pointer modules draw on sandboxed canvas iframes, one enabled

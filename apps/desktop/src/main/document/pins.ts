@@ -1,8 +1,7 @@
 import { stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import type { PinnedEntry } from "@pupitre/desktop-api";
-import { Array as EffectArray, Option } from "effect";
-import { z } from "zod";
+import { Array as EffectArray, Effect, Option, Schema } from "effect";
 import { pinKeyOf } from "@shared/pins";
 import { isInside } from "../is-inside";
 import { readJsonFile, writeJsonFile } from "../json-file";
@@ -10,12 +9,17 @@ import { readJsonFile, writeJsonFile } from "../json-file";
 /** Where a folder keeps the entries pinned to the top of its sidebar. */
 export const PINS_FILE = ".pupitre/pins.json";
 
-const pinsFileSchema = z
-  .object({
-    version: z.literal(1),
-    paths: z.array(z.string()),
-  })
-  .catch({ version: 1, paths: [] });
+const pinsFileFields = Schema.Struct({
+  version: Schema.Literal(1),
+  paths: Schema.mutable(Schema.Array(Schema.String)),
+});
+
+/** A file that is not a pins file at all: an older version, or a write that was cut short. */
+const EMPTY_PINS: typeof pinsFileFields.Type = { version: 1, paths: [] };
+
+const pinsFileSchema = Schema.catchDecoding<typeof pinsFileFields>(() =>
+  Effect.succeed(Option.some(EMPTY_PINS)),
+)(pinsFileFields);
 
 /** The keys of the paths a file holds: normalized, unique and inside `root`. */
 function keysIn(root: string, paths: readonly string[]): string[] {
@@ -37,7 +41,7 @@ function keysIn(root: string, paths: readonly string[]): string[] {
  * absence does not erase the user's choice.
  */
 export async function readPins(root: string): Promise<PinnedEntry[]> {
-  const file = pinsFileSchema.parse(readJsonFile(join(root, PINS_FILE)));
+  const file = Schema.decodeUnknownSync(pinsFileSchema)(readJsonFile(join(root, PINS_FILE)));
   const keys = keysIn(root, file.paths);
   const pins = await Promise.all(
     keys.map(async (key): Promise<Option.Option<PinnedEntry>> => {

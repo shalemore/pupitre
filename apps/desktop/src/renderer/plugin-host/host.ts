@@ -8,7 +8,7 @@ import type {
   PluginSelection,
 } from "@pupitre/plugin-sdk";
 import { isRecord } from "@pupitre/utils";
-import { z } from "zod";
+import { Result, Schema } from "effect";
 import { loadScript } from "./load-script";
 
 function isBridge(value: unknown): value is PluginBridge {
@@ -169,11 +169,12 @@ try {
   const settings = definition.settings;
   if (settings !== undefined) {
     await bridge.invoke("host.settings", {
-      schema: z.toJSONSchema(settings.schema, { io: "input" }),
+      // The plugin owns the schema; the host stores the JSON Schema and draws the fields from it
+      schema: Schema.toJsonSchemaDocument(settings.schema).schema,
       title: settings.title,
       description: settings.description,
       fields: settings.fields,
-      defaults: settings.schema.parse({}),
+      defaults: Schema.decodeUnknownSync(settings.schema)({}),
     });
   }
 
@@ -191,10 +192,10 @@ try {
   /** The settings file is the user's to edit, so it is parsed before the plugin sees it. */
   function valuesFrom(value: unknown): Record<string, unknown> {
     if (declared === undefined) return {};
-    const parsed = declared.schema.safeParse(isRecord(value) ? value : {});
-    if (parsed.success) return parsed.data;
-    console.error("The plugin settings do not match its schema", parsed.error);
-    return declared.schema.parse({});
+    const parsed = Schema.decodeUnknownResult(declared.schema)(isRecord(value) ? value : {});
+    if (Result.isSuccess(parsed)) return parsed.success;
+    console.error("The plugin settings do not match its schema", parsed.failure);
+    return Schema.decodeUnknownSync(declared.schema)({});
   }
 
   currentSettings = valuesFrom(await bridge.invoke("settings.get"));

@@ -21,7 +21,7 @@ import {
   resolveSettings,
   type SettingKey,
   type Settings,
-  settingsFileSchema,
+  parseSettingsFile,
   withoutSetting,
 } from "@pupitre/settings";
 import { toLf } from "@pupitre/utils";
@@ -58,7 +58,7 @@ const siteUrl = new URL("./", location.href).href;
 // Settings, kept the way the desktop app keeps them: only what differs from the defaults
 function readSettingsFile(): Record<string, unknown> {
   try {
-    return settingsFileSchema.parse(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}"));
+    return parseSettingsFile(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}"));
   } catch {
     return {};
   }

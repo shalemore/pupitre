@@ -1,3 +1,4 @@
+import { Result, Schema } from "effect";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -36,7 +37,7 @@ describe("resolveSettings", () => {
       fc.property(fc.dictionary(entry, fc.jsonValue()), (file) => {
         const settings = resolveSettings(file);
         expect(Object.keys(settings).toSorted()).toEqual([...SETTING_KEYS].toSorted());
-        expect(settingsSchema.safeParse(settings).success).toBe(true);
+        expect(Schema.decodeUnknownResult(settingsSchema)(settings)).toSatisfy(Result.isSuccess);
       }),
     );
   });
