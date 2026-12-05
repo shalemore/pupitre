@@ -1,5 +1,4 @@
 import {
-  IMAGE_FILE,
   MARKDOWN_FILE,
   type AppCommand,
   type PluginDocumentRequest,
@@ -12,48 +11,31 @@ import type { PluginDocumentInfo } from "@pupitre/plugin-sdk";
 import { messageOf } from "@pupitre/utils";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { cva } from "class-variance-authority";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  isPending,
-  lazy,
-  onSettled,
-  Show,
-  type Component,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Show, type Component } from "solid-js";
 import { isInsideFolder } from "@shared/paths";
 import { PopupLayer } from "@/components/popup-layer";
 import { TitleBar } from "@/components/title-bar";
-import { FindBar } from "@/features/editor/find-bar";
-import { ImagePreview } from "@/features/editor/image-preview";
 import type { MarkdownEditorHandle } from "@/features/editor/markdown-editor";
 import type { MatchStats, SearchOptions } from "@/features/editor/search";
 import { FolderTree } from "@/features/sidebar/folder-tree";
 import { OutlineList } from "@/features/sidebar/outline-list";
 import type { SidebarMode, SidebarRail } from "@/features/sidebar/sidebar";
 import { createSidebarControl } from "@/features/sidebar/sidebar-control";
-import { WelcomeScreen } from "@/features/welcome/welcome-screen";
-import { documentPosition } from "@/lib/document/positions";
 import { createDocumentSession } from "@/lib/document/session";
 import { isolateFileName } from "@/lib/file";
 import { createImmersiveChrome } from "@/lib/immersive-chrome";
 import { listen } from "@/lib/listen";
 import { setupPluginStyles } from "@/lib/plugin-styles";
 import { loadPlugins, plugins } from "@/lib/plugins";
-import { recentFiles } from "@/lib/recent-files";
 import { isImmersive, settings, updateSettings } from "@/lib/settings";
 import { SIDEBAR_WIDTH } from "@/lib/sidebar";
 import type { TextStats } from "@/lib/text-stats";
 import { createDocumentActions } from "./document-actions";
+import { DocumentArea, isImagePath, type FindMode } from "./main-window/document-area";
 import { FolderActions } from "./main-window/folder-actions";
 import { MainTitleContent } from "./main-window/main-title-content";
 import { Overlays, type Overlay } from "./main-window/overlays";
-import {
-  hasBackgroundPlugin,
-  PluginBackground,
-  PluginPointer,
-} from "./main-window/plugin-surfaces";
+import { hasBackgroundPlugin, PluginPointer } from "./main-window/plugin-surfaces";
 import { SidebarRegion } from "./main-window/sidebar-region";
 import { createSidebarWidths } from "./main-window/sidebar-widths";
 import { WordCount } from "./main-window/word-count";
@@ -76,23 +58,6 @@ const content = cva("flex min-h-0 flex-1 overflow-hidden print:block print:overf
   ],
 });
 
-/** The document stands on a card of its own in an immersive window, and lies flat on a classic one. */
-const card = cva(
-  "flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible",
-  {
-    variants: {
-      immersive: {
-        true: "rounded-lg bg-surface-1 shadow-sm print:rounded-none print:shadow-none",
-      },
-      // A background plugin draws on the window, so the card must not paint over it
-      clear: {
-        true: "bg-transparent shadow-none",
-      },
-    },
-  },
-);
-
-type FindMode = "closed" | "find" | "replace";
 const EMPTY_SEARCH: SearchOptions = {
   search: "",
   replace: "",
@@ -103,9 +68,6 @@ const EMPTY_SEARCH: SearchOptions = {
 const EMPTY_STATS: TextStats = { words: 0, characters: 0, cjk: 0 };
 /** The outline of a document nothing is folded in yet, and of no document at all. */
 const OPEN_SECTIONS: ReadonlySet<string> = new Set();
-
-/** Whether a path names a picture, which the content area shows instead of the editor. */
-const isImagePath = (path: string | undefined) => path !== undefined && IMAGE_FILE.test(path);
 
 /**
  * A command no case answered. The parameter is `never`, so a command added to AppCommand fails to
@@ -143,12 +105,6 @@ function answerDocumentRequest(
     return { ok: false, message: messageOf(error) };
   }
 }
-
-/** CodeMirror and the editor around it load when a document is shown, not with the welcome screen. */
-const MarkdownEditor = lazy(async () => {
-  const { MarkdownEditor: Component } = await import("@/features/editor/markdown-editor");
-  return { default: Component };
-});
 
 export const MainWindow: Component = () => {
   // A signal rather than a variable: a new document brings a new editor, and a match found in the
@@ -789,78 +745,33 @@ export const MainWindow: Component = () => {
           onModeChange={setPreferredMode}
         >
           {/* An immersive window shows the document as a card on the window background, which also holds the title bar and the sidebar */}
-          <div class={card({ immersive: isImmersive(), clear: hasBackgroundPlugin() })}>
-            <div class="flex min-h-0 flex-1 overflow-hidden print:block print:overflow-visible">
-              <Show
-                when={session.activeTab()}
-                fallback={
-                  // While startup is restoring what an earlier session left, the tabs are being
-                  // written on the async path and the frame is held; reading the pending state keeps
-                  // the welcome screen from flashing and then giving way to the document coming back.
-                  <Show
-                    when={isPending(() => session.activeTab())}
-                    fallback={<main class="flex-1" />}
-                  >
-                    <main class="flex-1">
-                      <WelcomeScreen
-                        recentFiles={recentFiles()}
-                        onNewDocument={session.newDocument}
-                        onOpenFile={session.open}
-                        onOpenRecent={session.openPath}
-                      />
-                    </main>
-                  </Show>
-                }
-              >
-                {(tab) => (
-                  <main class="relative isolate h-full flex-1 overflow-hidden print:h-auto print:overflow-visible">
-                    <PluginBackground />
-                    <Show when={findMode() !== "closed"}>
-                      <FindBar
-                        showReplace={findMode() === "replace"}
-                        options={searchOptions()}
-                        matchStats={matchStats()}
-                        onToggleReplace={() =>
-                          setFindMode(findMode() === "replace" ? "find" : "replace")
-                        }
-                        onClose={closeFind}
-                        onOptionsChange={setSearchOptions}
-                        onFindNext={() => runSearch((handle) => handle.findNext())}
-                        onFindPrevious={() => runSearch((handle) => handle.findPrevious())}
-                        onReplaceNext={() => runSearch((handle) => handle.replaceNext())}
-                        onReplaceAll={() => runSearch((handle) => handle.replaceAll())}
-                      />
-                    </Show>
-
-                    {/* Rebuild the editor per document id, which is a new one for every tab and every reload; Save As only changes the path, so the editor and its undo history stay */}
-                    <Show when={tab().doc.id} keyed>
-                      <Show
-                        when={isImagePath(tab().doc.path)}
-                        fallback={
-                          <MarkdownEditor
-                            markdown={tab().markdown}
-                            initialPosition={documentPosition(tab().doc.path)}
-                            baseUrl={tab().doc.baseUrl}
-                            documentPath={tab().doc.path}
-                            pendingImages={tab().pendingImages}
-                            onReady={session.handleEditorReady}
-                            onMarkdownChange={session.handleMarkdownChange}
-                            onOutlineChange={setOutline}
-                            onActiveHeadingChange={setActiveHeading}
-                            onStatsChange={setStats}
-                            onMatchStatsChange={setMatchStats}
-                            ref={setEditor}
-                          />
-                        }
-                      >
-                        <ImagePreview baseUrl={tab().doc.baseUrl} path={tab().doc.path} />
-                      </Show>
-                    </Show>
-                  </main>
-                )}
-              </Show>
-            </div>
-          </div>
+          <DocumentArea
+            immersive={isImmersive}
+            activeTab={session.activeTab}
+            findMode={findMode}
+            searchOptions={searchOptions}
+            matchStats={matchStats}
+            editor={editor}
+            setEditor={setEditor}
+            hasBackgroundPlugin={hasBackgroundPlugin}
+            onNewDocument={session.newDocument}
+            onOpenFile={session.open}
+            onOpenRecent={session.openPath}
+            onEditorReady={session.handleEditorReady}
+            onMarkdownChange={session.handleMarkdownChange}
+            onOutlineChange={setOutline}
+            onActiveHeadingChange={setActiveHeading}
+            onStatsChange={setStats}
+            onMatchStatsChange={setMatchStats}
+            setFindMode={setFindMode}
+            setSearchOptions={setSearchOptions}
+            closeFind={closeFind}
+            onToggleReplace={() => setFindMode(findMode() === "replace" ? "find" : "replace")}
+            onFindNext={() => runSearch((handle) => handle.findNext())}
+            onFindPrevious={() => runSearch((handle) => handle.findPrevious())}
+            onReplaceNext={() => runSearch((handle) => handle.replaceNext())}
+            onReplaceAll={() => runSearch((handle) => handle.replaceAll())}
+          />
         </SidebarRegion>
       </div>
 
