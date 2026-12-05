@@ -13,6 +13,33 @@ async function headingColor(page: Page): Promise<string> {
   });
 }
 
+/** The colour the background surface drew at its top-left pixel; empty while no frame is there. */
+async function backgroundPixel(page: Page): Promise<number[]> {
+  const frame = page.frames().find((candidate) => candidate.url().includes("kind=background"));
+  if (frame === undefined) return [];
+  return frame
+    .evaluate(() => {
+      const canvas = document.querySelector("canvas");
+      const context = canvas instanceof HTMLCanvasElement ? canvas.getContext("2d") : null;
+      return context === null ? [] : [...context.getImageData(10, 10, 1, 1).data];
+    })
+    .catch(() => []);
+}
+
+/** Whether the app's bridge reaches the background surface's own document. */
+async function backgroundReachesApp(
+  page: Page,
+): Promise<{ desktop: boolean | null; require: boolean | null }> {
+  const frame = page.frames().find((candidate) => candidate.url().includes("kind=background"));
+  if (frame === undefined) return { desktop: null, require: null };
+  return frame
+    .evaluate(() => ({
+      desktop: Reflect.has(window, "desktop"),
+      require: Reflect.has(window, "require"),
+    }))
+    .catch(() => ({ desktop: null, require: null }));
+}
+
 test("installs a plugin whose styles, canvas and command all reach the app", async () => {
   const notes = await mkdtemp(join(tmpdir(), "pupitre-plugin-note-"));
   const note = join(notes, "note.md");
@@ -38,30 +65,21 @@ test("installs a plugin whose styles, canvas and command all reach the app", asy
     // The stylesheet is injected into its layer, scoped to the document
     await expect.poll(() => headingColor(page), { timeout: 15_000 }).toBe("rgb(255, 0, 255)");
 
-    // The background canvas runs in a frame of its own and draws
+    // The background canvas runs in a frame of its own and draws. The app may rebuild the frame
+    // while the plugin settles, so every reading looks the frame up again instead of holding one.
     await expect
       .poll(() => page.frames().some((frame) => frame.url().includes("kind=background")), {
         timeout: 15_000,
       })
       .toBe(true);
-    const background = page.frames().find((frame) => frame.url().includes("kind=background"));
-    if (background === undefined) throw new Error("No background frame");
-    await expect
-      .poll(() =>
-        background.evaluate(() => {
-          const canvas = document.querySelector("canvas");
-          const context = canvas instanceof HTMLCanvasElement ? canvas.getContext("2d") : null;
-          return context === null ? [] : [...context.getImageData(10, 10, 1, 1).data];
-        }),
-      )
-      .toEqual([255, 204, 0, 255]);
+    await expect.poll(() => backgroundPixel(page), { timeout: 15_000 }).toEqual([255, 204, 0, 255]);
     // A surface is an opaque origin: neither the app's bridge nor Node reaches it
-    expect(
-      await background.evaluate(() => ({
-        desktop: Reflect.has(window, "desktop"),
-        require: Reflect.has(window, "require"),
-      })),
-    ).toEqual({ desktop: false, require: false });
+    await expect
+      .poll(() => backgroundReachesApp(page))
+      .toEqual({
+        desktop: false,
+        require: false,
+      });
 
     // The command reaches the palette and edits the open document
     await expect
