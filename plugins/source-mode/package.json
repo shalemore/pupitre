@@ -34,6 +34,7 @@
     "@pupitre/ui": "workspace:*",
     "@pupitre/utils": "workspace:*",
     "dompurify": "^3.4.18",
+    "effect": "^4.2.0",
     "lucide-solid": "^1.77.0"
   },
   "devDependencies": {

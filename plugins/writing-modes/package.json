@@ -16,7 +16,8 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
     "@pupitre/plugin-sdk": "workspace:*",
-    "@pupitre/settings": "workspace:*"
+    "@pupitre/settings": "workspace:*",
+    "effect": "^4.2.0"
   },
   "devDependencies": {
     "@tsconfig/strictest": "^2.0.9"

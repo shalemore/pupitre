@@ -22,6 +22,7 @@
     "@ui-sdk/solid": "^0.1.0-beta.13",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "effect": "^4.2.0",
     "lucide-solid": "^1.77.0"
   },
   "peerDependencies": {

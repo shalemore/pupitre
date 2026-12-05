@@ -403,12 +403,19 @@ importers:
       '@pupitre/settings':
         specifier: workspace:*
         version: link:../settings
+      effect:
+        specifier: ^4.2.0
+        version: 4.2.0
     devDependencies:
       '@tsconfig/strictest':
         specifier: ^2.0.9
         version: 2.0.9
 
   packages/i18n:
+    dependencies:
+      effect:
+        specifier: ^4.2.0
+        version: 4.2.0
     devDependencies:
       '@tsconfig/strictest':
         specifier: ^2.0.9
@@ -563,6 +570,9 @@ importers:
       cn:
         specifier: ^0.5.2
         version: 0.5.2
+      effect:
+        specifier: ^4.2.0
+        version: 4.2.0
       lucide-solid:
         specifier: ^1.77.0
         version: 1.77.0(patch_hash=c3082f6d95ff3ec2311807d30638c237c139b9903551c9ac56e5bc582eaf5398)(solid-js@2.0.3)
@@ -624,6 +634,9 @@ importers:
       dompurify:
         specifier: ^3.4.18
         version: 3.4.18
+      effect:
+        specifier: ^4.2.0
+        version: 4.2.0
       lucide-solid:
         specifier: ^1.77.0
         version: 1.77.0(patch_hash=c3082f6d95ff3ec2311807d30638c237c139b9903551c9ac56e5bc582eaf5398)(solid-js@2.0.3)
@@ -658,6 +671,9 @@ importers:
       '@pupitre/settings':
         specifier: workspace:*
         version: link:../../packages/settings
+      effect:
+        specifier: ^4.2.0
+        version: 4.2.0
     devDependencies:
       '@tsconfig/strictest':
         specifier: ^2.0.9
