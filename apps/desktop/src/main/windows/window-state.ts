@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { Result, Schema } from "effect";
 import { app } from "electron";
-import { z } from "zod";
 import { createDebouncedTask } from "../debounced-task";
 import { readJsonFile, writeJsonFile } from "../json-file";
 
@@ -15,15 +15,18 @@ const WRITE_DELAY = 400;
  * own. Parsing is lenient, so a file an older version wrote with bounds in it still gives back its
  * sidebars.
  */
-const windowStateSchema = z.object({
-  sidebar: z.strictObject({ start: z.number(), end: z.number() }).optional(),
-  folder: z.string().optional(),
+const windowStateSchema = Schema.Struct({
+  sidebar: Schema.optional(Schema.Struct({ start: Schema.Number, end: Schema.Number })),
+  folder: Schema.optional(Schema.String),
 });
 
-export type WindowState = z.infer<typeof windowStateSchema>;
+export type WindowState = typeof windowStateSchema.Type;
+
+const decodeWindowState = Schema.decodeUnknownResult(windowStateSchema);
+const decodeFreshState = Schema.decodeUnknownSync(windowStateSchema);
 
 // What a window that has never been saved starts from: the schema's own defaults
-const FRESH_STATE: WindowState = windowStateSchema.parse({});
+const FRESH_STATE: WindowState = decodeFreshState({});
 
 let state: WindowState | undefined;
 let loaded = false;
@@ -34,8 +37,8 @@ function statePath(): string {
 }
 
 function load(): WindowState | undefined {
-  const parsed = windowStateSchema.safeParse(readJsonFile(statePath()));
-  if (parsed.success) return parsed.data;
+  const parsed = decodeWindowState(readJsonFile(statePath()));
+  if (Result.isSuccess(parsed)) return parsed.success;
   // Nothing the app wrote reads this way, so the file is left over from a write that was cut short
   // or from another version; keeping it would only make it fail at every start
   rmSync(statePath(), { force: true });

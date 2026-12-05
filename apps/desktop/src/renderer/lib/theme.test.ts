@@ -1,5 +1,6 @@
 import themeSchema from "@agents/skills/theming-pupitre/theme.schema.json";
 import { DEFAULT_LOCALE, LOCALE_CODES } from "@pupitre/i18n";
+import { Result, Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import {
   applyThemeCss,
@@ -8,6 +9,7 @@ import {
   readColorScheme,
   themeCss,
   themeDisplayName,
+  themeMetaFields,
   themeMetaSchema,
   type LocalizedText,
   type ThemeInfo,
@@ -151,12 +153,12 @@ describe("built-in theme metadata", () => {
   it("names and describes every locale in every built-in theme", () => {
     expect(Object.keys(metas)).not.toHaveLength(0);
     for (const [path, meta] of Object.entries(metas)) {
-      const result = themeMetaSchema.safeParse(meta);
-      if (!result.success) {
-        throw new Error(`${path}: ${result.error.message}`);
+      const result = Schema.decodeUnknownResult(themeMetaSchema)(meta);
+      if (Result.isFailure(result)) {
+        throw new Error(`${path}: ${result.failure.message}`);
       }
-      checkEveryLocale(path, "name", result.data.name);
-      checkEveryLocale(path, "description", result.data.description);
+      checkEveryLocale(path, "name", result.success.name);
+      checkEveryLocale(path, "description", result.success.description);
     }
   });
 });
@@ -164,7 +166,7 @@ describe("built-in theme metadata", () => {
 describe("theme manifest schema", () => {
   it("describes the same fields the loader accepts", () => {
     const described = Object.keys(themeSchema.properties).filter((key) => key !== "$schema");
-    expect(described.toSorted()).toEqual(Object.keys(themeMetaSchema.shape).toSorted());
+    expect(described.toSorted()).toEqual(Object.keys(themeMetaFields).toSorted());
     expect(themeSchema.required).toEqual(["name"]);
   });
 

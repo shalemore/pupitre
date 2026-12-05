@@ -1,10 +1,10 @@
 import type { ImportedTheme } from "@pupitre/desktop-api";
 import { desktop } from "@pupitre/desktop-api/client";
-import { DEFAULT_LOCALE, LOCALE_CODES, type SupportedLocale } from "@pupitre/i18n";
+import { DEFAULT_LOCALE, type SupportedLocale } from "@pupitre/i18n";
 import { DEFAULT_SETTINGS, type Settings } from "@pupitre/settings";
 import { toHex } from "@pupitre/utils";
+import { Result, Schema } from "effect";
 import { createMemo, createRoot, createSignal } from "solid-js";
-import { z } from "zod";
 import { readToken } from "@/lib/tokens";
 
 /** The schemes a theme can provide; following the system is a choice of the app, not of a theme. */
@@ -35,16 +35,20 @@ export interface ThemeInfo {
   schemes: readonly ColorScheme[];
 }
 
-const localizedTextSchema = z.union([
-  z.string().min(1),
-  z.partialRecord(z.enum(LOCALE_CODES), z.string().min(1)),
+const localizedTextSchema = Schema.Union([
+  Schema.NonEmptyString,
+  Schema.Record(Schema.String, Schema.NonEmptyString),
 ]);
 
-/** The shape of a theme's optional `theme.json`, next to its `index.css`. */
-export const themeMetaSchema = z.object({
+/** The fields of a theme's optional `theme.json`, next to its `index.css`. */
+export const themeMetaFields = {
   name: localizedTextSchema,
-  description: localizedTextSchema.optional(),
-});
+  description: Schema.optional(localizedTextSchema),
+} as const;
+
+export const themeMetaSchema = Schema.Struct(themeMetaFields);
+
+const decodeThemeMeta = Schema.decodeUnknownResult(themeMetaSchema);
 
 /** The text in the window's language: exact, then the default locale, then the first it gives. */
 export function localizedText(
@@ -102,11 +106,11 @@ interface ThemeMetadata {
 
 function themeMetadata(name: string): ThemeMetadata {
   const meta = themeMeta[`../themes/${name}/theme.json`];
-  const parsed = meta === undefined ? undefined : themeMetaSchema.safeParse(meta);
-  if (parsed === undefined || !parsed.success) {
+  const parsed = meta === undefined ? undefined : decodeThemeMeta(meta);
+  if (parsed === undefined || Result.isFailure(parsed)) {
     return { names: name, descriptions: undefined };
   }
-  return { names: parsed.data.name, descriptions: parsed.data.description };
+  return { names: parsed.success.name, descriptions: parsed.success.description };
 }
 
 /**
@@ -155,13 +159,13 @@ void desktop.invoke("themes:list").then(setImported);
 desktop.on("themes:changed", (list) => setImported(list));
 
 function importedThemeInfo(theme: ImportedTheme): ThemeInfo {
-  const parsed = themeMetaSchema.safeParse(theme.meta);
+  const parsed = decodeThemeMeta(theme.meta);
   return {
     id: `${theme.source}:${theme.folder}`,
     name: theme.folder,
     source: theme.source,
-    names: parsed.success ? parsed.data.name : theme.folder,
-    descriptions: parsed.success ? parsed.data.description : undefined,
+    names: Result.isSuccess(parsed) ? parsed.success.name : theme.folder,
+    descriptions: Result.isSuccess(parsed) ? parsed.success.description : undefined,
     schemes: readColorScheme(theme.css),
   };
 }

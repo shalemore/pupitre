@@ -3,8 +3,8 @@ import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { messageOf } from "@pupitre/utils";
+import { Result, Schema } from "effect";
 import { BrowserWindow, nativeImage, screen, type NativeImage, type WebContents } from "electron";
-import { z } from "zod";
 
 /** Width of the exported document, in CSS pixels, before it is scaled up. */
 const DOCUMENT_WIDTH = 900;
@@ -222,18 +222,20 @@ function scrollTo(top: number): string {
   })()`;
 }
 
-const scrollPositionSchema = z.object({
-  top: z.number(),
-  visible: z.number(),
+const scrollPositionSchema = Schema.Struct({
+  top: Schema.Number,
+  visible: Schema.Number,
 });
+
+const decodeScrollPosition = Schema.decodeUnknownResult(scrollPositionSchema);
 
 /** Where the page sits after a scroll: what it reports is checked before it is used. */
 function placement(value: unknown): { top: number; visible: number } {
-  const parsed = scrollPositionSchema.safeParse(value);
-  if (!parsed.success) {
+  const parsed = decodeScrollPosition(value);
+  if (Result.isFailure(parsed)) {
     throw new Error(`The exported page reported ${String(value)} instead of its scroll position`);
   }
-  return parsed.data;
+  return parsed.success;
 }
 
 /** Runs a script in the page: the result is what the document gave back, so it is checked before use. */
@@ -242,11 +244,11 @@ function runInPage(webContents: WebContents, script: string): Promise<unknown> {
 }
 
 function numberFromPage(value: unknown, what: string): number {
-  const parsed = z.number().safeParse(value);
-  if (!parsed.success) {
+  const parsed = Schema.decodeUnknownResult(Schema.Number)(value);
+  if (Result.isFailure(parsed)) {
     throw new Error(`The exported page reported ${String(value)} instead of ${what}`);
   }
-  return parsed.data;
+  return parsed.success;
 }
 
 /** Captures the page from `top` down, one slice per round: a round captures the place the round before it scrolled to. */
