@@ -2,6 +2,7 @@ import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, format, join, normalize, parse, resolve } from "node:path";
 import type { FolderEntry } from "@pupitre/desktop-api";
 import { decodeUriPart, fileStem, imageExtensionFor } from "@pupitre/utils";
+import { Option } from "effect";
 import { net, shell } from "electron";
 import { moveFile } from "move-file";
 import { exists } from "./exists";
@@ -96,7 +97,7 @@ function downloadName(url: URL, contentType: string | undefined): string {
   if (/\.[a-z0-9]{1,5}$/i.test(name)) return name;
   const type = (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
   const stem = name === "" || name === "." ? "image" : name;
-  return `${stem}${imageExtensionFor(type) ?? ".png"}`;
+  return `${stem}${Option.getOrUndefined(imageExtensionFor(type)) ?? ".png"}`;
 }
 
 /** Writes the picture behind a web address into `folder`, where the document can link it. */

@@ -160,7 +160,7 @@ export function dataImageFile(src: string, alt: string): Option.Option<File> {
   } catch {
     return Option.none();
   }
-  const extension = imageExtensionFor(type) ?? "";
+  const extension = Option.getOrUndefined(imageExtensionFor(type)) ?? "";
   return Option.some(
     new File([bytes.slice()], `${alt === "" ? "image" : alt}${extension}`, { type }),
   );

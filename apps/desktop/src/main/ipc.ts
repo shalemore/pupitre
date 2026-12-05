@@ -21,6 +21,7 @@ import {
 import { intlLocale } from "@pupitre/i18n";
 import type { Settings } from "@pupitre/settings";
 import { fileStem, imageMimeType } from "@pupitre/utils";
+import { Option } from "effect";
 import {
   BrowserWindow,
   ClipboardItem,
@@ -590,7 +591,7 @@ function registerImageHandlers(): void {
   handle("image:data-url", async (_event, path) => {
     try {
       const file = checkedPath(path);
-      const mime = imageMimeType(extname(file));
+      const mime = Option.getOrUndefined(imageMimeType(extname(file)));
       if (mime === undefined || (await stat(file)).size > MAX_IMAGE_BYTES) return null;
       return `data:${mime};base64,${(await readFile(file)).toString("base64")}`;
     } catch {
