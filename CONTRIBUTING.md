@@ -8,9 +8,10 @@ pnpm install
 pnpm run dev
 ```
 
-Run `pnpm run lint`, `pnpm run typecheck`, `pnpm run knip`, `pnpm test`, `pnpm run build` and `pnpm run check:bundle`
-before sending a change. `pnpm run test:e2e` drives the built app; run `pnpm run build` first. Commits
-follow [Conventional Commits](https://www.conventionalcommits.org). Project conventions are in
+Run `pnpm run audit` before sending a change: it runs the lint, the type check, the dead-code and
+duplication checks, the import-cycle check and the unit tests. `pnpm run build` and
+`pnpm run check:bundle` follow it, and `pnpm run test:e2e` drives the built app. Commits follow
+[Conventional Commits](https://www.conventionalcommits.org). Project conventions are in
 [AGENTS.md](AGENTS.md).
 
 The parser benchmark, the end-to-end timings and the bundle size check have their own commands,
