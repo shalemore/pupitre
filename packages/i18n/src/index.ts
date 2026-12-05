@@ -1,3 +1,4 @@
+import { Option, Result } from "effect";
 import { ar } from "./locales/ar";
 import { csCZ } from "./locales/cs-CZ";
 import { daDK } from "./locales/da-DK";
@@ -105,12 +106,11 @@ function matchChinese(tag: Intl.Locale): SupportedLocale {
  * the C library hands out POSIX names such as "en_US.UTF-8" elsewhere; `Intl.Locale` throws on
  * both, and an app that cannot read the tag still has to open, so it counts as no match.
  */
-function parseLanguageTag(language: string): Intl.Locale | undefined {
-  try {
-    return new Intl.Locale(language);
-  } catch {
-    return undefined;
-  }
+function parseLanguageTag(language: string): Option.Option<Intl.Locale> {
+  return Result.match(
+    Result.try(() => new Intl.Locale(language)),
+    { onSuccess: Option.some, onFailure: () => Option.none() },
+  );
 }
 
 /**
@@ -120,7 +120,7 @@ function parseLanguageTag(language: string): Intl.Locale | undefined {
 function matchLocale(preferredLanguages: readonly string[]): SupportedLocale {
   for (const language of preferredLanguages) {
     if (NORWEGIAN_TAGS.has(language)) return "nb-NO";
-    const parsed = parseLanguageTag(language);
+    const parsed = Option.getOrUndefined(parseLanguageTag(language));
     if (parsed === undefined) continue;
     const tag = parsed.maximize();
     if (tag.language === "zh") return matchChinese(tag);
