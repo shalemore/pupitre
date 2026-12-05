@@ -250,7 +250,10 @@ export function satisfiesPupitreEngine(appVersion: string, range: string): boole
   const actual = parseSemver(appVersion);
   if (actual === undefined) return true;
   return range.split("||").some((part) => {
-    const tokens = part.trim().split(/\s+/).filter(Boolean);
+    const tokens = part
+      .trim()
+      .split(/\s+/)
+      .filter((token) => token.length > 0);
     return tokens.length > 0 && tokens.every((token) => satisfiesComparator(actual, token));
   });
 }

@@ -55,9 +55,10 @@ function measure(element: HTMLDivElement): ThumbGeometry {
 /** The edges that content is hidden behind, as `data-overflow` for the `scroll-fade` mask in app.css. */
 function hiddenEdges(element: HTMLElement): string {
   const { scrollTop, scrollHeight, clientHeight } = element;
-  return [scrollTop > 1 && "top", scrollTop + clientHeight < scrollHeight - 1 && "bottom"]
-    .filter(Boolean)
-    .join(" ");
+  const edges: string[] = [];
+  if (scrollTop > 1) edges.push("top");
+  if (scrollTop + clientHeight < scrollHeight - 1) edges.push("bottom");
+  return edges.join(" ");
 }
 
 /**
