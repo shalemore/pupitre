@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type { LocalizedText } from "./localized";
 import type { PluginSettingsDefinition } from "./settings";
 
@@ -95,7 +94,7 @@ export interface PluginDefinition<S extends PluginSettingsDefinition = PluginSet
   settings?: S;
   /** Commands the host lists in the command palette, namespaced by the plugin's id. */
   commands?: readonly PluginCommand[];
-  activate(context: PluginContext, settings: z.infer<S["schema"]>): void | Promise<void>;
+  activate(context: PluginContext, settings: S["schema"]["Type"]): void | Promise<void>;
   deactivate?(): void | Promise<void>;
 }
 

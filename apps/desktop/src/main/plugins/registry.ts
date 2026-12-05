@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PluginInfo, PluginStyle } from "@pupitre/desktop-api";
-import { pluginIdSchema, type Permission, type PluginManifest } from "@pupitre/plugin-sdk";
+import { parsePluginId, type Permission, type PluginManifest } from "@pupitre/plugin-sdk";
 import { app, dialog, shell, type BrowserWindow } from "electron";
 import log from "electron-log/main";
 import { broadcast } from "../broadcast";
@@ -92,7 +92,7 @@ export function publishPlugins(): void {
 
 /** The installed plugin, its folder and manifest, or an error for a plugin that is not there. */
 function installed(id: string): { folder: string; manifest: PluginManifest } {
-  const pluginId = pluginIdSchema.parse(id);
+  const pluginId = parsePluginId(id);
   const folder = join(pluginsFolder(), pluginId);
   const plugin = readPlugin(folder);
   if (plugin === undefined) throw new Error(`The plugin ${pluginId} is not installed`);
@@ -181,7 +181,7 @@ export function grantPluginPermissions(id: string, permissions: readonly Permiss
 
 /** The folder goes to the system trash, so a plugin removed by mistake can be put back. */
 export async function uninstallPlugin(id: string): Promise<void> {
-  pluginIdSchema.parse(id);
+  parsePluginId(id);
   await stopPluginAndWait(id);
   await shell.trashItem(join(pluginsFolder(), id));
   publishPlugins();

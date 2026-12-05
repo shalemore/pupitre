@@ -8,9 +8,9 @@ import {
   type RpcResult,
 } from "@pupitre/plugin-sdk";
 import { messageOf } from "@pupitre/utils";
+import { Result, Schema } from "effect";
 import { clipboard, ipcMain, net, Notification } from "electron";
 import log from "electron-log/main";
-import { z } from "zod";
 import { currentLocale } from "../i18n";
 import { DocumentBridgeTimeoutError, requestDocument } from "./document-bridge";
 import { pluginIdForSender } from "./host";
@@ -20,7 +20,7 @@ import {
   readEffectiveSettingsValues,
   readPlugin,
   readSettingsValues,
-  settingsMetaSchema,
+  settingsMetaFields,
   writeCommands,
   writeSettingsMeta,
   writeSettingsValues,
@@ -60,35 +60,45 @@ function isPermissionMethod(method: Method): method is keyof typeof PERMISSIONS 
   return Object.hasOwn(PERMISSIONS, method);
 }
 
-const textParams = z.object({ text: z.string() });
-const lineParams = z.object({ line: z.number().int().positive() });
-const keyParams = z.object({ key: z.string().min(1).max(256) });
-const valueParams = keyParams.extend({ value: z.unknown() });
-const notificationParams = z.object({ message: localizedTextSchema });
+const parseParams = <S extends Schema.ConstraintDecoder<unknown>>(
+  schema: S,
+  params: unknown,
+): S["Type"] => Schema.decodeUnknownSync(schema)(params);
+
+const textParams = Schema.Struct({ text: Schema.String });
+const lineParams = Schema.Struct({ line: Schema.Int.check(Schema.isGreaterThan(0)) });
+const keyParams = Schema.NonEmptyString.check(Schema.isMaxLength(256));
+const valueParams = Schema.Struct({ key: keyParams, value: Schema.Unknown });
+const notificationParams = Schema.Struct({ message: localizedTextSchema });
 /** The stored metadata plus the defaults the host keeps only on the first report. */
-const settingsMetaParams = settingsMetaSchema.extend({
-  defaults: z.record(z.string(), z.unknown()).optional(),
+const settingsMetaParams = Schema.Struct({
+  ...settingsMetaFields,
+  defaults: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 });
-const networkParams = z.object({
-  url: z.string(),
-  init: z
-    .object({
-      method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]).optional(),
-      headers: z.record(z.string(), z.string()).optional(),
-      body: z.string().optional(),
-    })
-    .optional(),
+const networkMethod = Schema.Literals(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
+const networkParams = Schema.Struct({
+  url: Schema.String,
+  init: Schema.optional(
+    Schema.Struct({
+      method: Schema.optional(networkMethod),
+      headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+      body: Schema.optional(Schema.String),
+    }),
+  ),
 });
+const requestSchema = Schema.Struct({
+  id: Schema.Int,
+  method: Schema.String,
+  params: Schema.Unknown,
+});
+const commandsParams = Schema.Struct({
+  commands: Schema.mutable(Schema.Array(pluginCommandSchema)),
+});
+const failureParams = Schema.Struct({ message: Schema.String });
 
 /** How much a plugin may read from one response, and how long it may wait for it. */
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const NETWORK_TIMEOUT_MS = 10_000;
-
-const requestSchema = z.object({
-  id: z.number().int(),
-  method: z.string(),
-  params: z.unknown(),
-});
 
 async function execute(
   id: string,
@@ -103,39 +113,42 @@ async function execute(
     case "document.info":
       return requestDocument({ method: "info" });
     case "document.replace":
-      return requestDocument({ method: "replace", text: textParams.parse(params).text });
+      return requestDocument({ method: "replace", text: parseParams(textParams, params).text });
     case "document.insert":
-      return requestDocument({ method: "insert", text: textParams.parse(params).text });
+      return requestDocument({ method: "insert", text: parseParams(textParams, params).text });
     case "document.selection":
       return requestDocument({ method: "selection" });
     case "editor.scrollToLine":
-      return requestDocument({ method: "scrollToLine", line: lineParams.parse(params).line });
+      return requestDocument({
+        method: "scrollToLine",
+        line: parseParams(lineParams, params).line,
+      });
     case "clipboard.read":
       return clipboard.readText();
     case "clipboard.write":
-      await clipboard.writeText(textParams.parse(params).text);
+      await clipboard.writeText(parseParams(textParams, params).text);
       return undefined;
     case "notifications.show": {
-      const message = localize(notificationParams.parse(params).message, currentLocale());
+      const message = localize(parseParams(notificationParams, params).message, currentLocale());
       if (Notification.isSupported()) {
         new Notification({ title: localize(manifest.name, currentLocale()), body: message }).show();
       }
       return undefined;
     }
     case "storage.get":
-      return getValue(folder, keyParams.parse(params).key);
+      return getValue(folder, parseParams(keyParams, params));
     case "storage.set": {
-      const { key, value } = valueParams.parse(params);
+      const { key, value } = parseParams(valueParams, params);
       setValue(folder, key, value);
       return undefined;
     }
     case "storage.delete":
-      deleteValue(folder, keyParams.parse(params).key);
+      deleteValue(folder, parseParams(keyParams, params));
       return undefined;
     case "network.fetch":
-      return fetchUrl(networkParams.parse(params));
+      return fetchUrl(parseParams(networkParams, params));
     case "host.settings": {
-      const meta = settingsMetaParams.parse(params);
+      const meta = parseParams(settingsMetaParams, params);
       const stored: StoredSettingsMeta = { schema: meta.schema };
       if (meta.title !== undefined) stored.title = meta.title;
       if (meta.description !== undefined) stored.description = meta.description;
@@ -148,13 +161,13 @@ async function execute(
       return undefined;
     }
     case "host.commands": {
-      const { commands } = z.object({ commands: z.array(pluginCommandSchema) }).parse(params);
+      const { commands } = parseParams(commandsParams, params);
       writeCommands(folder, commands);
       publishPlugins();
       return undefined;
     }
     case "host.failed": {
-      const { message } = z.object({ message: z.string() }).parse(params);
+      const { message } = parseParams(failureParams, params);
       log.error(`The plugin ${id} failed to initialize: ${message}`);
       disableFailedPlugin(id);
       return undefined;
@@ -194,7 +207,7 @@ async function readBoundedBody(response: Response): Promise<string> {
   }
 }
 
-async function fetchUrl(params: z.infer<typeof networkParams>): Promise<unknown> {
+async function fetchUrl(params: typeof networkParams.Type): Promise<unknown> {
   const url = new URL(params.url);
   if (url.protocol !== "https:") throw new Error("Only https URLs can be fetched");
   const init = params.init;
@@ -227,7 +240,7 @@ async function run(id: string, method: Method, params: unknown): Promise<RpcResu
   try {
     return { ok: true, value: await execute(id, plugin.manifest, method, params) };
   } catch (error: unknown) {
-    if (error instanceof z.ZodError) return rpcFailure("invalid", messageOf(error));
+    if (error instanceof Schema.SchemaError) return rpcFailure("invalid", messageOf(error));
     if (
       error instanceof DocumentBridgeTimeoutError ||
       (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))
@@ -243,11 +256,11 @@ export function registerPluginRpc(): void {
   ipcMain.handle("plugin:rpc", async (event, value: unknown): Promise<RpcResult<unknown>> => {
     const id = pluginIdForSender(event.sender);
     if (id === undefined) return rpcFailure("denied", "This page is not a plugin");
-    const request = requestSchema.safeParse(value);
-    if (!request.success) return rpcFailure("invalid", "The request is malformed");
-    if (!isMethod(request.data.method)) {
-      return rpcFailure("unsupported", `Unknown method: ${request.data.method}`);
+    const request = Schema.decodeUnknownResult(requestSchema)(value);
+    if (Result.isFailure(request)) return rpcFailure("invalid", "The request is malformed");
+    if (!isMethod(request.success.method)) {
+      return rpcFailure("unsupported", `Unknown method: ${request.success.method}`);
     }
-    return run(id, request.data.method, request.data.params);
+    return run(id, request.success.method, request.success.params);
   });
 }

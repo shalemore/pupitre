@@ -11,8 +11,7 @@ import {
   pluginIdSchema,
 } from "@pupitre/plugin-sdk";
 import { isRecord } from "@pupitre/utils";
-import { Option } from "effect";
-import { z } from "zod";
+import { Effect, Option, Result, Schema } from "effect";
 import { isInside } from "../is-inside";
 import { readJsonFile, writeJsonFile } from "../json-file";
 
@@ -23,30 +22,35 @@ const SETTINGS_META_FILE = "settings.meta.json";
 const SETTINGS_FILE = "settings.json";
 const COMMANDS_FILE = "commands.json";
 
-export const pluginCommandSchema = z.object({
-  id: z.string().min(1).max(128),
+export const pluginCommandSchema = Schema.Struct({
+  id: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
   title: localizedTextSchema,
-  shortcut: z.string().min(1).max(64).optional(),
+  shortcut: Schema.optional(Schema.NonEmptyString.check(Schema.isMaxLength(64))),
 });
-const commandsSchema = z.array(pluginCommandSchema);
+const commandsSchema = Schema.mutable(Schema.Array(pluginCommandSchema));
 
-export const settingsMetaSchema = z.object({
-  schema: z.record(z.string(), z.unknown()),
-  title: localizedTextSchema.optional(),
-  description: localizedTextSchema.optional(),
-  fields: z
-    .record(
-      z.string(),
-      z.object({
-        title: localizedTextSchema,
-        description: localizedTextSchema.optional(),
-      }),
-    )
-    .optional(),
-});
+/** The fields of a settings report; the host reports them once and reads them back later. */
+export const settingsMetaFields = {
+  schema: Schema.Record(Schema.String, Schema.Unknown),
+  title: Schema.mutableKey(Schema.optional(localizedTextSchema)),
+  description: Schema.mutableKey(Schema.optional(localizedTextSchema)),
+  fields: Schema.mutableKey(
+    Schema.optional(
+      Schema.Record(
+        Schema.String,
+        Schema.Struct({
+          title: localizedTextSchema,
+          description: Schema.optional(localizedTextSchema),
+        }),
+      ),
+    ),
+  ),
+} as const;
+
+export const settingsMetaSchema = Schema.Struct(settingsMetaFields);
 
 /** What a plugin declared about its settings, without the values the user chose. */
-export type StoredSettingsMeta = z.infer<typeof settingsMetaSchema>;
+export type StoredSettingsMeta = typeof settingsMetaSchema.Type;
 
 /** What the main process remembers about a plugin between runs. */
 export interface PluginState {
@@ -56,22 +60,29 @@ export interface PluginState {
   granted: Permission[];
 }
 
-const stateSchema = z.object({
-  enabled: z.boolean().default(false),
-  version: z.string().optional(),
-  granted: z.array(permissionSchema).default([]),
+const stateSchema = Schema.Struct({
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  version: Schema.optional(Schema.String),
+  granted: Schema.mutable(Schema.Array(permissionSchema)).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
 });
+
+const decodeState = Schema.decodeUnknownResult(stateSchema);
+const decodeSettingsMeta = Schema.decodeUnknownResult(settingsMetaSchema);
+const decodeCommands = Schema.decodeUnknownResult(commandsSchema);
+const decodePluginId = Schema.decodeUnknownResult(pluginIdSchema);
 
 /** The state of an installed plugin, as fresh as a version that asks for consent again. */
 export function readState(folder: string, manifest: PluginManifest): PluginState {
-  const parsed = stateSchema.safeParse(readJsonFile(join(folder, STATE_FILE)));
-  if (!parsed.success || parsed.data.version !== manifest.version) {
+  const parsed = decodeState(readJsonFile(join(folder, STATE_FILE)));
+  if (Result.isFailure(parsed) || parsed.success.version !== manifest.version) {
     return { enabled: false, version: manifest.version, granted: [] };
   }
   return {
-    enabled: parsed.data.enabled,
-    version: parsed.data.version,
-    granted: parsed.data.granted,
+    enabled: parsed.success.enabled,
+    version: parsed.success.version,
+    granted: parsed.success.granted,
   };
 }
 
@@ -80,8 +91,8 @@ export function writeState(folder: string, state: PluginState): void {
 }
 
 export function readSettingsMeta(folder: string): StoredSettingsMeta | undefined {
-  const parsed = settingsMetaSchema.safeParse(readJsonFile(join(folder, SETTINGS_META_FILE)));
-  return parsed.success ? parsed.data : undefined;
+  const parsed = decodeSettingsMeta(readJsonFile(join(folder, SETTINGS_META_FILE)));
+  return Result.isSuccess(parsed) ? parsed.success : undefined;
 }
 
 export function writeSettingsMeta(folder: string, meta: StoredSettingsMeta): void {
@@ -121,8 +132,8 @@ export function readEffectiveSettingsValues(
 }
 
 export function readCommands(folder: string): PluginCommandInfo[] | undefined {
-  const parsed = commandsSchema.safeParse(readJsonFile(join(folder, COMMANDS_FILE)));
-  return parsed.success ? parsed.data : undefined;
+  const parsed = decodeCommands(readJsonFile(join(folder, COMMANDS_FILE)));
+  return Result.isSuccess(parsed) ? parsed.success : undefined;
 }
 
 export function writeCommands(folder: string, commands: readonly PluginCommandInfo[]): void {
@@ -155,12 +166,9 @@ function moduleProblem(folder: string, manifest: PluginManifest): string | undef
 
 /** A plugin folder, read and checked; undefined when the folder is not a usable plugin. */
 export function readPlugin(folder: string): PluginInfo | undefined {
-  let id: string;
-  try {
-    id = pluginIdSchema.parse(basename(folder));
-  } catch {
-    return undefined;
-  }
+  const decodedId = decodePluginId(basename(folder));
+  if (Result.isFailure(decodedId)) return undefined;
+  const id = decodedId.success;
   let manifest: PluginManifest;
   try {
     manifest = parseManifest(readJsonFile(join(folder, MANIFEST_FILE)));

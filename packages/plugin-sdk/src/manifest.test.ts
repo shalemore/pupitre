@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseManifest, pluginManifestSchema } from "./manifest";
+import { parseManifest } from "./manifest";
 
 const minimal = { id: "hello", name: "Hello", version: "1.0.0" };
 
@@ -47,8 +47,8 @@ describe("pluginManifestSchema", () => {
   });
 
   it("rejects a permission the host does not know", () => {
-    expect(() =>
-      pluginManifestSchema.parse({ ...minimal, permissions: ["document:delete"] }),
-    ).toThrow(/Invalid option/);
+    expect(() => parseManifest({ ...minimal, permissions: ["document:delete"] })).toThrow(
+      /Expected "document:read"/,
+    );
   });
 });

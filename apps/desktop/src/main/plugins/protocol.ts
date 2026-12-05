@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
-import { pluginIdSchema } from "@pupitre/plugin-sdk";
+import { parsePluginId } from "@pupitre/plugin-sdk";
 import { protocol, type Session } from "electron";
 import log from "electron-log/main";
 import { isInside } from "../is-inside";
@@ -82,7 +82,7 @@ async function serve(request: Request): Promise<Response> {
   try {
     const renderer = join(import.meta.dirname, "../renderer");
     const url = new URL(request.url);
-    const id = pluginIdSchema.parse(url.hostname);
+    const id = parsePluginId(url.hostname);
     const path = decodeURIComponent(url.pathname);
     if (path === "/__host__/" || path === "/__host__/index.html") {
       return fileResponse(join(renderer, "plugin-host/index.html"), HOST_CSP);

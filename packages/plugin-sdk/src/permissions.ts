@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
 /**
  * What a plugin may reach beyond its own sandbox. A manifest lists the ones it needs; the host
@@ -21,4 +21,4 @@ export const PERMISSIONS = [
 
 export type Permission = (typeof PERMISSIONS)[number];
 
-export const permissionSchema = z.enum(PERMISSIONS);
+export const permissionSchema = Schema.Literals(PERMISSIONS);

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
 /**
  * Text the host shows on a plugin's behalf: one string for every locale, or English with the
@@ -8,10 +8,11 @@ import { z } from "zod";
 export type LocalizedText = string | ({ en: string } & Readonly<Record<string, string>>);
 
 /** The same shape, for a value read from a manifest or across the RPC boundary. */
-export const localizedTextSchema = z.union([
-  z.string().min(1),
-  z.object({ en: z.string().min(1) }).catchall(z.string().min(1)),
+const translatedText = Schema.StructWithRest(Schema.Struct({ en: Schema.NonEmptyString }), [
+  Schema.Record(Schema.String, Schema.NonEmptyString),
 ]);
+
+export const localizedTextSchema = Schema.Union([Schema.NonEmptyString, translatedText]);
 
 /**
  * The text in `locale`, falling back to the language without its region and then to English. Tags

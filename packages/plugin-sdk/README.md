@@ -1,11 +1,11 @@
 # @pupitre/plugin-sdk
 
 The contract a [Pupitre](https://github.com/shalemore/pupitre) plugin is written against: the
-manifest shape, the permission names, settings defined with zod, command and document access, and
-the background and pointer surfaces.
+manifest shape, the permission names, settings defined with an Effect `Schema`, command and document
+access, and the background and pointer surfaces.
 
 ```sh
-pnpm add @pupitre/plugin-sdk zod
+pnpm add @pupitre/plugin-sdk effect
 ```
 
 A plugin is a folder with a `manifest.json` and an IIFE bundle. The bundle registers its definition
@@ -13,11 +13,13 @@ as it loads:
 
 ```js
 import { definePlugin, defineSettings } from "@pupitre/plugin-sdk";
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
 export default definePlugin({
   settings: defineSettings({
-    schema: z.object({ greeting: z.string().default("Hello") }),
+    schema: Schema.Struct({
+      greeting: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed("Hello"))),
+    }),
     fields: { greeting: { title: { en: "Greeting" } } },
   }),
   commands: [
