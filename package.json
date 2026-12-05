@@ -30,7 +30,6 @@
   "devDependencies": {
     "@ast-grep/cli": "^0.51.3",
     "@tsconfig/strictest": "^2.0.9",
-    "effect": "^4.2.0",
     "jscpd": "^5.4.3",
     "knip": "^6.47.0",
     "oxfmt": "^0.79.0",

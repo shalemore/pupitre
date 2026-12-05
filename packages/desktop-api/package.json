@@ -25,8 +25,7 @@
   },
   "dependencies": {
     "@pupitre/plugin-sdk": "workspace:*",
-    "@pupitre/settings": "workspace:*",
-    "effect": "^4.2.0"
+    "@pupitre/settings": "workspace:*"
   },
   "devDependencies": {
     "@tsconfig/strictest": "^2.0.9"

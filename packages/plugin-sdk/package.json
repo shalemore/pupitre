@@ -53,9 +53,6 @@
     "build": "tsdown",
     "prepack": "tsdown"
   },
-  "dependencies": {
-    "effect": "^4.2.0"
-  },
   "devDependencies": {
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
