@@ -386,6 +386,20 @@ async function keepPreviousVersion(
 }
 
 export function registerIpcHandlers(): void {
+  registerInitialState();
+  registerSettingsHandlers();
+  registerDocumentHandlers();
+  registerFolderHandlers();
+  registerDialogHandlers();
+  registerImageHandlers();
+  registerExportHandlers();
+  registerWindowHandlers();
+  registerUpdaterHandlers();
+  registerPluginHandlers();
+}
+
+/** The first window to open asks for everything the renderer needs before it runs. */
+function registerInitialState(): void {
   ipcMain.on(INITIAL_STATE_SYNC, (event) => {
     const state: InitialState = {
       settings: getSettings(),
@@ -409,6 +423,10 @@ export function registerIpcHandlers(): void {
     };
     event.returnValue = state;
   });
+}
+
+/** Preferences, the themes the settings page draws, and which folder its files come from. */
+function registerSettingsHandlers(): void {
   handle("settings:update", (_event, patch) => updateSettings(patch));
   handle("settings:reset", (_event, key) => resetSetting(key));
   handle("settings:reveal", () => shell.showItemInFolder(getSettingsPath()));
@@ -425,7 +443,10 @@ export function registerIpcHandlers(): void {
     syncWorkspacePluginSettings();
   });
   handle("workspace:reveal", () => revealWorkspaceFile());
+}
 
+/** Opening, reading, writing and watching documents, plus the draft that survives a crash. */
+function registerDocumentHandlers(): void {
   handle("document:open", async (event) => {
     const path = await openPath(senderWindow(event), {
       properties: ["openFile"],
@@ -442,9 +463,25 @@ export function registerIpcHandlers(): void {
     await stat(checkedPath(path));
     return locate(path);
   });
+  handle("document:write", async (_event, path, content, lineEnding, encoding) => {
+    await keepPreviousVersion(path, content, encoding);
+    await writeDocument(path, content, lineEnding, encoding);
+  });
+  handle("document:watch", (event, path) => watchPath(event.sender, "document:changed", path));
+  handle("document:unwatch", (event, path) => unwatchPath(event.sender, "document:changed", path));
+  handle("document:peek", (_event, path, maxBytes, encoding) =>
+    peekDocument(path, maxBytes, encoding),
+  );
+  handle("document:exists", (_event, path) => exists(path));
   handle("draft:read", () => readDraft());
   handle("draft:write", (_event, draft) => writeDraft(draft));
   handle("draft:clear", () => clearDraft());
+  handle("history:list", (_event, path) => listVersions(path));
+  handle("history:read", (_event, path, id) => readVersion(path, id));
+}
+
+/** The folder sidebar, the path actions under it, and the watchers that keep both fresh. */
+function registerFolderHandlers(): void {
   handle("folder:choose", (event) =>
     openPath(senderWindow(event), { properties: ["openDirectory"] }),
   );
@@ -455,24 +492,16 @@ export function registerIpcHandlers(): void {
   handle("folder:previews", (_event, path) => folderPreviews(path));
   handle("folder:search", (_event, root, query, options) => searchWorkspace(root, query, options));
   handle("folder:create", (_event, parent, name, kind) => createEntry(parent, name, kind));
+  handle("folder:watch", (event, path) => watchPath(event.sender, "folder:changed", path));
+  handle("folder:unwatch", (event, path) => unwatchPath(event.sender, "folder:changed", path));
   handle("path:rename", (_event, path, name) => renameEntry(path, name));
   handle("path:trash", (_event, path) => trashEntry(path));
   handle("path:reveal", (_event, path) => shell.showItemInFolder(path));
   handle("path:locate", (_event, path) => locate(path));
-  handle("folder:watch", (event, path) => watchPath(event.sender, "folder:changed", path));
-  handle("folder:unwatch", (event, path) => unwatchPath(event.sender, "folder:changed", path));
-  handle("document:watch", (event, path) => watchPath(event.sender, "document:changed", path));
-  handle("document:unwatch", (event, path) => unwatchPath(event.sender, "document:changed", path));
-  handle("document:peek", (_event, path, maxBytes, encoding) =>
-    peekDocument(path, maxBytes, encoding),
-  );
-  handle("document:exists", (_event, path) => exists(path));
-  handle("document:write", async (_event, path, content, lineEnding, encoding) => {
-    await keepPreviousVersion(path, content, encoding);
-    await writeDocument(path, content, lineEnding, encoding);
-  });
-  handle("history:list", (_event, path) => listVersions(path));
-  handle("history:read", (_event, path, id) => readVersion(path, id));
+}
+
+/** Native boxes: where a save goes, and what to do when a file changed behind the editor. */
+function registerDialogHandlers(): void {
   handle("dialog:choose-save-path", async (event, suggestedName) => {
     const path = await savePath(senderWindow(event), suggestedName, {
       name: "Markdown",
@@ -482,6 +511,55 @@ export function registerIpcHandlers(): void {
     addRecentFile(path);
     return locate(path);
   });
+  handle("dialog:confirm-unsaved", (event, fileName) => {
+    const labels = t().dialogs;
+    return confirmChoice<UnsavedChoice>(
+      senderWindow(event),
+      { message: labels.unsavedMessage(fileName), detail: labels.unsavedDetail },
+      [
+        { label: labels.save, value: "save" },
+        { label: labels.dontSave, value: "discard" },
+        { label: labels.cancel, value: "cancel" },
+      ],
+    );
+  });
+  handle("dialog:confirm-external-change", (event, fileName) => {
+    const labels = t().dialogs;
+    return confirmChoice<ExternalChangeChoice>(
+      senderWindow(event),
+      { message: labels.externalChangeMessage(fileName), detail: labels.externalChangeDetail },
+      [
+        { label: labels.overwrite, value: "overwrite" },
+        { label: labels.reload, value: "reload" },
+        { label: labels.keepEditing, value: "keep" },
+      ],
+      // Keep Editing touches nothing, so it is the answer a stray Return picks
+      2,
+    );
+  });
+  handle("dialog:confirm-deleted", (event, fileName) => {
+    const labels = t().dialogs;
+    return confirmChoice<DeletedFileChoice>(
+      senderWindow(event),
+      { message: labels.fileDeletedMessage(fileName), detail: labels.fileDeletedDetail },
+      [
+        { label: labels.save, value: "save" },
+        { label: labels.dontSave, value: "keep" },
+      ],
+    );
+  });
+  handle("dialog:show-error", async (event, message, detail) => {
+    await dialog.showMessageBox(senderWindow(event), {
+      type: "error",
+      message,
+      detail,
+      noLink: true,
+    });
+  });
+}
+
+/** Pictures: picking, pasting, moving them around the document's image folder, and their URLs. */
+function registerImageHandlers(): void {
   handle("image:pick", async (event) => {
     const window = senderWindow(event);
     const path = await openPath(window, {
@@ -538,6 +616,10 @@ export function registerIpcHandlers(): void {
   handle("image:download", (_event, url, folder) =>
     downloadImage(url, imageFolder(checkedPath(folder))),
   );
+}
+
+/** Printing and the file formats a document can be exported to. */
+function registerExportHandlers(): void {
   // Printing goes through the system dialog, which also lets the user cancel; the callback reports
   // that cancel as a failure beside real failures, so its result is not worth handing to the window
   handle("document:print", async (event) => {
@@ -589,53 +671,10 @@ export function registerIpcHandlers(): void {
     await exportImage({ html, filePath, baseFolder });
     return filePath;
   });
+}
 
-  handle("dialog:confirm-unsaved", (event, fileName) => {
-    const labels = t().dialogs;
-    return confirmChoice<UnsavedChoice>(
-      senderWindow(event),
-      { message: labels.unsavedMessage(fileName), detail: labels.unsavedDetail },
-      [
-        { label: labels.save, value: "save" },
-        { label: labels.dontSave, value: "discard" },
-        { label: labels.cancel, value: "cancel" },
-      ],
-    );
-  });
-  handle("dialog:confirm-external-change", (event, fileName) => {
-    const labels = t().dialogs;
-    return confirmChoice<ExternalChangeChoice>(
-      senderWindow(event),
-      { message: labels.externalChangeMessage(fileName), detail: labels.externalChangeDetail },
-      [
-        { label: labels.overwrite, value: "overwrite" },
-        { label: labels.reload, value: "reload" },
-        { label: labels.keepEditing, value: "keep" },
-      ],
-      // Keep Editing touches nothing, so it is the answer a stray Return picks
-      2,
-    );
-  });
-  handle("dialog:confirm-deleted", (event, fileName) => {
-    const labels = t().dialogs;
-    return confirmChoice<DeletedFileChoice>(
-      senderWindow(event),
-      { message: labels.fileDeletedMessage(fileName), detail: labels.fileDeletedDetail },
-      [
-        { label: labels.save, value: "save" },
-        { label: labels.dontSave, value: "keep" },
-      ],
-    );
-  });
-  handle("dialog:show-error", async (event, message, detail) => {
-    await dialog.showMessageBox(senderWindow(event), {
-      type: "error",
-      message,
-      detail,
-      noLink: true,
-    });
-  });
-
+/** The windows, the menus they draw, the app commands they run and the clipboard they share. */
+function registerWindowHandlers(): void {
   handle("window:open-settings", () => showSettingsWindow());
   handle("window:set-colors", (event, colors) => applyWindowColors(senderWindow(event), colors));
   handle("window:set-sidebar-widths", (_event, widths) => updateWindowState({ sidebar: widths }));
@@ -667,13 +706,17 @@ export function registerIpcHandlers(): void {
   handle("window:set-buttons-visible", (event, visible) => {
     if (process.platform === "darwin") senderWindow(event).setWindowButtonVisibility(visible);
   });
+}
 
+function registerUpdaterHandlers(): void {
   // When an update fails, autoUpdater emits an error event and the status is updated, so it is not rethrown to the renderer
   handle("updater:get-status", () => getUpdateStatus());
   handle("updater:check", () => checkForUpdates().catch(() => {}));
   handle("updater:download", () => downloadUpdate().catch(() => {}));
   handle("updater:install", () => installUpdate());
+}
 
+function registerPluginHandlers(): void {
   handle("plugins:list", () => listPlugins());
   handle("plugins:styles", () => pluginStyles());
   handle("plugins:install", (event) => installPlugin(senderWindow(event)));
