@@ -21,6 +21,13 @@ export default defineConfig({
     // A type and a value from the same module may stay apart; two value imports may not
     "no-duplicate-imports": ["error", { allowSeparateTypeImports: true }],
     "unicorn/consistent-function-scoping": "off",
+    // A union that a switch does not cover is a hole the type checker cannot see
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      // A switch on a plain string is not a union; a `default` case settles it
+      { considerDefaultExhaustiveForUnions: true },
+    ],
+    "typescript/no-non-null-assertion": "error",
     "tailwindcss/no-conflicting-classes": "error",
     "tailwindcss/no-contradicting-variants": "warn",
     "tailwindcss/no-duplicate-classes": "warn",
