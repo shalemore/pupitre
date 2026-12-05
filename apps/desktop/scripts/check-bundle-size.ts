@@ -1,5 +1,6 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { Option } from "effect";
 
 /**
  * Checks the size of the renderer bundle after `pnpm run build`. Mermaid and MathJax are chunks the
@@ -30,21 +31,24 @@ function mib(bytes: number): string {
 }
 
 function readChunks(): Chunk[] {
-  let names: string[];
-  try {
-    names = readdirSync(ASSETS);
-  } catch {
-    console.error(`${ASSETS} is missing: run \`pnpm run build\` before \`pnpm run check:bundle\`.`);
-    process.exit(1);
-  }
+  const names = readAssets();
   return names
     .filter((name) => name.endsWith(".js"))
     .map((name) => ({ name, bytes: statSync(join(ASSETS, name)).size }));
 }
 
-const chunks = readChunks().toSorted((a, b) => b.bytes - a.bytes);
+function readAssets(): string[] {
+  try {
+    return readdirSync(ASSETS);
+  } catch {
+    console.error(`${ASSETS} is missing: run \`pnpm run build\` before \`pnpm run check:bundle\`.`);
+    process.exit(1);
+  }
+}
+
+const chunks = readChunks().toSorted((left, right) => right.bytes - left.bytes);
 const total = chunks.reduce((sum, chunk) => sum + chunk.bytes, 0);
-const largest = chunks[0];
+const largest = Option.fromNullishOr(chunks.at(0));
 
 console.log(`${chunks.length} renderer chunks, ${mib(total)} in total`);
 console.log(`Largest chunks:`);
@@ -52,16 +56,16 @@ for (const chunk of chunks.slice(0, LISTED_CHUNKS)) {
   console.log(`  ${mib(chunk.bytes).padStart(9)}  ${chunk.name}`);
 }
 
-const overBudget = [
-  ...(total > TOTAL_BUDGET_BYTES
-    ? [`The renderer is ${mib(total)}, over the ${mib(TOTAL_BUDGET_BYTES)} budget.`]
-    : []),
-  ...(largest !== undefined && largest.bytes > LARGEST_CHUNK_BUDGET_BYTES
-    ? [
-        `${largest.name} is ${mib(largest.bytes)}, over the ${mib(LARGEST_CHUNK_BUDGET_BYTES)} budget for one chunk.`,
-      ]
-    : []),
-];
+const overBudget: string[] = [];
+if (total > TOTAL_BUDGET_BYTES) {
+  overBudget.push(`The renderer is ${mib(total)}, over the ${mib(TOTAL_BUDGET_BYTES)} budget.`);
+}
+if (Option.isSome(largest) && largest.value.bytes > LARGEST_CHUNK_BUDGET_BYTES) {
+  const chunk = largest.value;
+  overBudget.push(
+    `${chunk.name} is ${mib(chunk.bytes)}, over the ${mib(LARGEST_CHUNK_BUDGET_BYTES)} budget for one chunk.`,
+  );
+}
 
 if (overBudget.length > 0) {
   for (const problem of overBudget) console.error(problem);

@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { Array as EffectArray, Option } from "effect";
 import { TOKEN_NAMES } from "../src/shared/design-tokens.ts";
 
 /**
@@ -85,18 +86,18 @@ function unlayeredRules(css: string): { selector: string; index: number }[] {
 }
 
 function definedTokens(css: string): Set<string> {
-  const names = [...stripComments(css).matchAll(/(--[a-z0-9-]+)\s*:/gi)].flatMap((match) =>
-    match[1] === undefined ? [] : [match[1]],
-  );
-  return new Set(names);
+  const declarations = [...stripComments(css).matchAll(/(--[a-z0-9-]+)\s*:/gi)];
+  return new Set(EffectArray.getSomes(declarations.map((match) => Option.fromNullishOr(match[1]))));
 }
 
+/** Every token the stylesheet reads through `var()`, with the line it reads it on. */
 function usedTokens(css: string): Map<string, number> {
-  const used = new Map<string, number>();
   const source = stripComments(css);
+  const used = new Map<string, number>();
   for (const match of source.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)) {
     const token = match[1];
-    if (token !== undefined) used.set(token, lineOf(source, match.index ?? 0));
+    if (token === undefined) continue;
+    used.set(token, lineOf(source, match.index));
   }
   return used;
 }
@@ -117,53 +118,56 @@ for (const file of appStylesheets) {
   for (const token of definedTokens(css)) known.add(token);
 }
 
+interface ThemeStylesheet {
+  file: string;
+  name: string;
+  css: string;
+  tokens: Set<string>;
+}
+
 // A folder without an index.css is not a theme: lib/theme.ts finds a theme by that file, and a
 // folder being written may not have one yet
-const themeNames = readdirSync(THEMES).filter((name) =>
-  existsSync(join(THEMES, name, "index.css")),
-);
-const themeTokens = new Map(
-  themeNames.map((name) => [
-    name,
-    definedTokens(readFileSync(join(THEMES, name, "index.css"), "utf8")),
-  ]),
-);
+const themes: ThemeStylesheet[] = readdirSync(THEMES)
+  .filter((name) => existsSync(join(THEMES, name, "index.css")))
+  .map((name) => {
+    const file = join(THEMES, name, "index.css");
+    const css = readFileSync(file, "utf8");
+    return { file, name, css, tokens: definedTokens(css) };
+  });
 
 /** Tokens a theme provides rather than overrides, so the app has no default to declare. */
 const THEME_ONLY_TOKENS = /^--(?:alert-|md-)/;
 const PROVIDED_BY_THEME = new Set(["--font-document", "--font-display"]);
 
-for (const name of themeNames) {
-  const file = join(THEMES, name, "index.css");
-  const css = readFileSync(file, "utf8");
-  const own = new Set([...known, ...(themeTokens.get(name) ?? [])]);
-  for (const [token, line] of usedTokens(css)) {
-    if (!own.has(token)) {
-      problems.push({
-        file,
-        line,
-        message: `\`${token}\` is not defined by the app or by this theme`,
-      });
-    }
-  }
+function themeProblems(theme: ThemeStylesheet): Problem[] {
+  const own = new Set([...known, ...theme.tokens]);
+  const undeclared = [...usedTokens(theme.css)]
+    .filter(([token]) => !own.has(token))
+    .map(([token, line]) => ({
+      file: theme.file,
+      line,
+      message: `\`${token}\` is not defined by the app or by this theme`,
+    }));
   // A theme may add tokens of its own, but under its folder name: anything else is a typo of a
   // token the app owns, or of one the theme owns, and would silently do nothing
-  for (const token of themeTokens.get(name) ?? []) {
-    if (known.has(token)) continue;
-    if (token.startsWith(`--${name}-`)) continue;
-    if (THEME_ONLY_TOKENS.test(token) || PROVIDED_BY_THEME.has(token)) continue;
-    problems.push({
-      file,
+  const misnamed = [...theme.tokens]
+    .filter((token) => !known.has(token))
+    .filter((token) => !token.startsWith(`--${theme.name}-`))
+    .filter((token) => !THEME_ONLY_TOKENS.test(token) && !PROVIDED_BY_THEME.has(token))
+    .map((token) => ({
+      file: theme.file,
       line: 1,
-      message: `\`${token}\` is neither an app token nor a --${name}- token of this theme`,
-    });
-  }
+      message: `\`${token}\` is neither an app token nor a --${theme.name}- token of this theme`,
+    }));
+  return [...undeclared, ...misnamed];
 }
+
+for (const theme of themes) problems.push(...themeProblems(theme));
 
 // Every token the renderer reads by name is declared, so renaming one in the stylesheets cannot
 // leave a silent empty value behind in TypeScript.
 const themeKnown = new Set<string>();
-for (const tokens of themeTokens.values()) for (const token of tokens) themeKnown.add(token);
+for (const theme of themes) for (const token of theme.tokens) themeKnown.add(token);
 for (const token of TOKEN_NAMES) {
   if (token.startsWith("pref-")) continue;
   const name = `--${token}`;

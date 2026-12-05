@@ -7,47 +7,20 @@
 import { hash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { Schema } from "effect";
 
-/** The fields of package.json the manifest is built from. */
-interface PackageInfo {
-  name: string;
-  version: string;
-  description: string;
-  homepage: string;
-  license: string;
-  productName: string;
-  repositoryUrl: string;
-}
+/** The fields of package.json the manifest is built from; a missing one fails with its path. */
+const PackageInfo = Schema.Struct({
+  name: Schema.NonEmptyString,
+  version: Schema.NonEmptyString,
+  description: Schema.NonEmptyString,
+  homepage: Schema.NonEmptyString,
+  license: Schema.NonEmptyString,
+  productName: Schema.NonEmptyString,
+  repository: Schema.Struct({ url: Schema.NonEmptyString }),
+});
 
-/** The members of a JSON object, or a failure naming what was expected there. */
-function members(value: unknown, where: string): Map<string, unknown> {
-  if (typeof value !== "object" || value === null) throw new Error(`${where} is not an object`);
-  const map = new Map<string, unknown>();
-  for (const [key, member] of Object.entries(value)) map.set(key, member);
-  return map;
-}
-
-function stringOf(map: Map<string, unknown>, key: string, where: string): string {
-  const value = map.get(key);
-  if (typeof value !== "string" || value === "") {
-    throw new Error(`${where}: ${key} must be a non-empty string`);
-  }
-  return value;
-}
-
-function readPackage(source: string): PackageInfo {
-  const pkg = members(JSON.parse(source), "package.json");
-  const repository = members(pkg.get("repository"), "package.json: repository");
-  return {
-    name: stringOf(pkg, "name", "package.json"),
-    version: stringOf(pkg, "version", "package.json"),
-    description: stringOf(pkg, "description", "package.json"),
-    homepage: stringOf(pkg, "homepage", "package.json"),
-    license: stringOf(pkg, "license", "package.json"),
-    productName: stringOf(pkg, "productName", "package.json"),
-    repositoryUrl: stringOf(repository, "url", "package.json: repository"),
-  };
-}
+const readPackage = Schema.decodeUnknownSync(PackageInfo);
 
 const [installerPath, outDir] = process.argv.slice(2);
 if (installerPath === undefined || outDir === undefined) {
@@ -59,9 +32,9 @@ if (installerPath === undefined || outDir === undefined) {
 // from the repository root, where package.json describes the workspace instead of the app.
 const manifestSource = new URL("../package.json", import.meta.url);
 
-const pkg = readPackage(await readFile(manifestSource, "utf8"));
+const pkg = readPackage(JSON.parse(await readFile(manifestSource, "utf8")));
 const { name, version, description, homepage, license } = pkg;
-const repo = pkg.repositoryUrl.replace(/^git\+/, "").replace(/\.git$/, "");
+const repo = pkg.repository.url.replace(/^git\+/, "").replace(/\.git$/, "");
 
 const asset = basename(installerPath);
 const sha256 = hash("sha256", await readFile(installerPath));
