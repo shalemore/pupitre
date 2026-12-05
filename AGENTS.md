@@ -23,14 +23,89 @@ This file is the single source of project conventions for humans and coding agen
 | `pnpm run check:css`          | Check that app.css rules sit in layers and theme tokens exist |
 | `pnpm run check:architecture` | Check that no import crosses a layer boundary                 |
 | `pnpm run knip`               | Find dead files, unused exports and dependencies              |
+| `pnpm run audit`              | The whole gate: lint, typecheck, knip, jscpd, cycles, tests   |
+| `pnpm run audit:patterns`     | Count the known problem shapes; changes nothing               |
+| `pnpm run audit:cycles`       | Find runtime import cycles                                    |
+| `pnpm run codemod`            | Run the type-aware ts-morph rewrites in `scripts/codemod.ts`  |
 | `pnpm run fix`                | Apply formatting and safe lint fixes                          |
 
-Before considering a change done, `lint`, `typecheck`, `knip`, `test`, `build` and `check:bundle`
-must all pass. Run `pnpm run test:e2e` as well once the change touches the main process, the IPC
-contract or a flow it covers. Keep the coverage floor: it only catches a suite that shrank, and goes
-up as more of the app is covered. `bench` and `test:perf` report numbers that belong to the machine
-they ran on: run them for a change that could move them, not on every pull request. `test:perf`
-wraps itself in `offstage-windows`, so its windows stay off the screen on Windows.
+Before considering a change done, `pnpm run audit` (which runs `lint`, `typecheck`, `knip`,
+`jscpd`, `audit:cycles` and `test`), `build` and `check:bundle` must all pass. Run
+`pnpm run test:e2e` as well once the change touches the main process, the IPC contract or a flow
+it covers. Keep the coverage floor: it only catches a suite that shrank, and goes up as more of
+the app is covered. `bench` and `test:perf` report numbers that belong to the machine they ran on:
+run them for a change that could move them, not on every pull request. `test:perf` wraps itself in
+`offstage-windows`, so its windows stay off the screen on Windows.
+
+## Effect
+
+`effect` is the workspace's standard library: `Option`, `Result`, `Schema`, `Match` and the
+collection modules replace the helpers this project used to write by hand. Import the modules you
+use (`import { Option, Result, Schema } from "effect"`); reach for plain TypeScript where nothing
+is gained. Pure mapping, formatting and names stay ordinary functions.
+
+- **Lookups answer with `Option`.** A function that may find nothing — `findX`, `getX`, `parseX`,
+  `detectX`, `firstX` — returns `Option<A>`, never `A | undefined`. Build with `Option.some` /
+  `Option.none()` / `Option.fromNullishOr`, transform with `Option.map` / `Option.flatMap` /
+  `Option.filter` / `Option.match`, combine with `Option.firstSomeOf` / `Option.all`, and test
+  with `Option.isSome` / `Option.isNone`. In JSX use `Option.isSome(value) ? <X /> : null`, or
+  `Option.toArray(value)` for a list. Unwrap once, at the edge, with `Option.getOrElse` /
+  `Option.getOrUndefined` / `Option.getOrNull`.
+- `Option` is the only way to keep "absent" apart from "present and empty" when `A` itself can be
+  `null` or `undefined`; anywhere else, it is still what says "this lookup can fail" at the call
+  site, where `| undefined` says nothing.
+- Use the provided tests before composing your own: `Option.contains`, `Option.exists`,
+  `Option.filter`, `Option.getOrElse(option, () => false)` becomes `Option.exists` rather than a
+  comparison.
+- **`Result<A, E>` when a synchronous step can fail.** Parse external input with
+  `Schema.decodeUnknownResult` / `Schema.decodeUnknownOption` instead of `try { … } catch`. A pure
+  computation that can fail returns `Result`; the caller decides whether a failure is an error, a
+  default or a message. Do not use `Result` as an error channel inside async orchestration: there,
+  a rejection or a thrown error is the channel, and `Result` appears only when the outcome is data.
+- **`Match` for unions.** A discriminated union is consumed with
+  `Match.value(x).pipe(Match.discriminator("kind")("a", …), …, Match.exhaustive)`; a plain literal
+  union (`stage`, `mode`) uses `Match.when` / `Match.whenOr`. A new member then fails the build
+  instead of falling through a `switch` default. `switch` is still right for a plain string or a
+  two-case branch that reads better; it must be exhaustive when the subject is a union.
+- **Effect's collections before your own.** `Array.findFirst` / `findLast` / `getSomes` /
+  `dedupeWith` / `groupBy` / `sort` with `Order`, `Record.get` / `Record.getSomes`,
+  `String.isNonEmpty`, `Number.clamp` / `Number.round` / `Number.between`, `Predicate`,
+  `Equivalence`, `HashMap` / `HashSet` (and their `Mutable*` form), `Duration`, `Data.taggedEnum`
+  for tagged unions, `Redacted` for secrets. Note that importing `Array` from `effect` shadows the
+  global: use `Array.fromIterable`, `Array.makeBy` and `Array.isArray` (itself a type predicate).
+- **Schema for validation.** New and migrated validation uses `Schema`: `Schema.Struct`,
+  `Schema.Literals`, `Schema.Union`, `Schema.optional`, `Schema.optionalKey`. Decode at the
+  boundary with `Schema.decodeUnknownSync` (a bad value throws) or `Schema.decodeUnknownResult`
+  (a bad value is data); infer the type with `typeof schema.Type`. Encode before writing to disk
+  when the encoded shape differs. The zod schemas still in the tree are being moved over — do not
+  add a new one, and do not keep two schemas of the same shape.
+- The whole `Effect` runtime (`Effect.gen`, `Layer`, `ManagedRuntime`, `Fiber`, `PubSub`,
+  `Schedule`) is not part of the renderer. In the main process it is allowed where orchestration
+  genuinely has concurrency, retry or cancel semantics; a `Semaphore` or a `Ref` beats a promise
+  queue or a mutable module variable, and one `runPromise` boundary per entry point is enough.
+  Anything simpler — sequential file IO, a single await — stays plain async.
+- Keep the awkward shapes that `Effect` does not improve: `undefined` for an optional serialized
+  field, an event callback's argument, a `src` / `url` prop, a value that is only ever used as a
+  `??` fallback. Converting those to `Option` costs the reader more than it gives.
+
+## Finding and changing code
+
+- **Search, do not read everything.** `rg -n` for a symbol and its call sites answers most
+  questions faster than a full read. Read a file whole when its structure is the question — an
+  ordering, a state machine, a large component — not to find one occurrence.
+- **Batch rewrites go through `scripts/codemod.ts`.** A change that touches the same shape in
+  many files is written once as a `ts-morph` transformation, run with `pnpm run codemod`, and
+  reviewed as one diff. Hand-editing twenty files, or rewriting them with `sed`, is how a codebase
+  drifts; the script keeps the change honest and repeatable. Delete a rewrite once it has landed.
+- **`pnpm run audit:patterns` is a text tally, not a verdict.** It counts the shapes above
+  (`?? ""`, `Record<string, …>`, `x !== undefined && x.y`, `try {`). Confirm with a type before
+  acting on a hit: `x !== undefined && isRecord(x)` is a narrowing, not a missed `?.`.
+- **Check call sites before narrowing a signature.** `rg` for the name, read the call context, and
+  change the callers in the same commit. A signature narrowed halfway leaves the next reader
+  guessing.
+- **Run the cheap checks while working.** `pnpm run typecheck` and `pnpm run lint` catch almost
+  everything in seconds; `pnpm run audit` and a `build` belong at the end of a change, not after
+  every edit.
 
 ## Tests
 
@@ -236,6 +311,18 @@ only make code generation easier.
 - **Avoid indirection that hides intent:** no generic factories, registries or config-driven
   renderers for something that is used once, no stringly-typed dispatch where a typed function
   call works, no deeply nested ternaries for branching UI.
+- **Write prose, not puzzles.** A function reads top to bottom in the order the work happens: name
+  each step for what it does in the domain (`isEntryFresh`, `applyFavorite`, `settleLoaded`) and
+  call it, rather than stacking conditions inside callbacks. When a branch needs two or more
+  conditions, a comment or a name should say why they hold together. Names say what the value is
+  (`output`, `job`, `snapshot`, `pendingSave`), never `item`, `value`, `data`, `res` or `temp`;
+  loop indices are the one exception. If you cannot name it, the function is doing two things.
+- **A boolean is not a state.** Mutually exclusive states are one discriminated union
+  (`{ status: "ready"; … } | { status: "pending"; … }`), not a set of loose flags and nullable
+  fields that can disagree. Read it with `Match` (see Effect), so a new member fails the build.
+- **Say which condition you mean.** No `Boolean(value)`, no `!!value`, no `.filter(Boolean)`, no
+  mixing a value and a boolean in one return: compare explicitly (`value !== undefined`,
+  `text.length > 0`). The same goes for a fallback used twice — put it in a constant.
 - **Do not reinvent the wheel.** Before writing a utility, check (in order) the platform
   (Electron, DOM, `Intl`, CSS), the existing dependencies, and then mature, maintained libraries.
   Write custom code only when nothing fits, and explain the trade-off in the commit message.
@@ -262,8 +349,30 @@ only make code generation easier.
   acceptable when the structure guarantees the type but TypeScript cannot express it; never use
   double assertions.
 - Treat external data (files, IPC payloads from other processes, user settings, network) as
-  `unknown` and validate it with a zod schema or a type guard.
+  `unknown` and validate it with an Effect `Schema` or a type guard.
 - Use `import type` for type-only imports and inline `type` for mixed imports.
+- **Derive, do not restate.** A type that a library, a schema or another type already describes
+  comes from it: `typeof Schema.Type`, `ComponentProps<"button">`, `Pick`, `ReturnType`, a query
+  result's element type. Do not redeclare its fields, and do not widen a precise literal union
+  into `string` or `Record<string, …>`: keep the union so a rename fails the build.
+- **One source of truth.** A domain object's metadata (icon, label, route, emphasis) lives on the
+  record that creates it or in the one registry that owns it; a second table keyed by the same
+  names is a bug waiting for one side to change. When a lookup by key is unavoidable, derive the
+  key type from the source type.
+- **Narrow at the boundary, then stay narrow.** A function that takes `| undefined` cleans it up
+  once, at its top, and what flows inward has a settled shape. Do not pass `| undefined` down
+  through three helpers because the outermost caller might have it, and do not re-check a
+  narrowing the caller already made.
+- **Compare with the value you have.** Modern platform APIs are already there: `toSorted` /
+  `toReversed` / `toSpliced` / `at` / `findLast`, `Map.groupBy` / `Object.groupBy`,
+  `replaceAll`, `Object.hasOwn`, `structuredClone`, `Promise.withResolvers`,
+  `AbortSignal.timeout` / `AbortSignal.any`, `crypto.randomUUID`, `URL` / `URLSearchParams`,
+  `Intl.*`, `Temporal` (keep `Date` for external timestamps). Hand-rolling one of these is a
+  finding, not a preference.
+- **No `?.` / `??` chains over domain data.** Model "may be absent" once — with an `Option`, a
+  discriminated union or a default — instead of threading `undefined` through every layer. A
+  `??` is right where the value is already optional by nature: a serialized field, a `<img>`
+  `src`, a default argument.
 
 ## Naming and Files
 
