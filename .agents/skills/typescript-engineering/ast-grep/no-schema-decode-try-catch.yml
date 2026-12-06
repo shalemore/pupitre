@@ -1,0 +1,19 @@
+id: no-schema-decode-try-catch
+language: TypeScript
+severity: error
+message: Use `Schema.decodeUnknownResult` or `Schema.decodeUnknownOption` instead of wrapping `Schema.decodeUnknownSync` in `try/catch`.
+rule:
+  kind: try_statement
+  has:
+    pattern: Schema.decodeUnknownSync($$$)
+    stopBy: end
+---
+id: no-schema-decode-try-catch-tsx
+language: Tsx
+severity: error
+message: Use `Schema.decodeUnknownResult` or `Schema.decodeUnknownOption` instead of wrapping `Schema.decodeUnknownSync` in `try/catch`.
+rule:
+  kind: try_statement
+  has:
+    pattern: Schema.decodeUnknownSync($$$)
+    stopBy: end

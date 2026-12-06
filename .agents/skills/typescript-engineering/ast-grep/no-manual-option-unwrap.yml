@@ -1,0 +1,39 @@
+id: no-manual-option-unwrap-undefined
+language: TypeScript
+severity: error
+message: Unwrap `Option` at the boundary with `Option.getOrUndefined` instead of manual ternary unwrapping.
+rule:
+  any:
+    - pattern: "Option.isSome($OPT) ? $OPT.value : undefined"
+    - pattern: "Option.isNone($OPT) ? undefined : $OPT.value"
+fix: Option.getOrUndefined($OPT)
+---
+id: no-manual-option-unwrap-undefined-tsx
+language: Tsx
+severity: error
+message: Unwrap `Option` at the boundary with `Option.getOrUndefined` instead of manual ternary unwrapping.
+rule:
+  any:
+    - pattern: "Option.isSome($OPT) ? $OPT.value : undefined"
+    - pattern: "Option.isNone($OPT) ? undefined : $OPT.value"
+fix: Option.getOrUndefined($OPT)
+---
+id: no-manual-option-unwrap-null
+language: TypeScript
+severity: error
+message: Unwrap `Option` at the boundary with `Option.getOrNull` instead of manual ternary unwrapping.
+rule:
+  any:
+    - pattern: "Option.isSome($OPT) ? $OPT.value : null"
+    - pattern: "Option.isNone($OPT) ? null : $OPT.value"
+fix: Option.getOrNull($OPT)
+---
+id: no-manual-option-unwrap-null-tsx
+language: Tsx
+severity: error
+message: Unwrap `Option` at the boundary with `Option.getOrNull` instead of manual ternary unwrapping.
+rule:
+  any:
+    - pattern: "Option.isSome($OPT) ? $OPT.value : null"
+    - pattern: "Option.isNone($OPT) ? null : $OPT.value"
+fix: Option.getOrNull($OPT)

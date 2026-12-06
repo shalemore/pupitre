@@ -1,0 +1,17 @@
+id: no-array-from-set
+language: TypeScript
+severity: error
+message: Use Effect's `Array.dedupe` instead of `Array.from(new Set(...))` or `[...new Set(...)]`.
+rule:
+  any:
+    - pattern: Array.from(new Set($EXPR))
+    - pattern: "[...new Set($EXPR)]"
+---
+id: no-array-from-set-tsx
+language: Tsx
+severity: error
+message: Use Effect's `Array.dedupe` instead of `Array.from(new Set(...))` or `[...new Set(...)]`.
+rule:
+  any:
+    - pattern: Array.from(new Set($EXPR))
+    - pattern: "[...new Set($EXPR)]"

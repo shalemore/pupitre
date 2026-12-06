@@ -1,0 +1,13 @@
+id: no-number-tofixed
+language: TypeScript
+severity: warning
+message: Use Effect's `Number.round(value, precision)` instead of `Number(value.toFixed(precision))`.
+rule:
+  pattern: Number($EXPR.toFixed($PRECISION))
+---
+id: no-number-tofixed-tsx
+language: Tsx
+severity: warning
+message: Use Effect's `Number.round(value, precision)` instead of `Number(value.toFixed(precision))`.
+rule:
+  pattern: Number($EXPR.toFixed($PRECISION))

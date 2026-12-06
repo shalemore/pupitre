@@ -1,0 +1,17 @@
+id: no-option-getorelse-bool
+language: TypeScript
+severity: error
+message: Use `Option.contains`, `Option.exists`, or `Option.isSome` instead of `Option.getOrElse(opt, () => false/true)`.
+rule:
+  any:
+    - pattern: Option.getOrElse($OPT, () => false)
+    - pattern: Option.getOrElse($OPT, () => true)
+---
+id: no-option-getorelse-bool-tsx
+language: Tsx
+severity: error
+message: Use `Option.contains`, `Option.exists`, or `Option.isSome` instead of `Option.getOrElse(opt, () => false/true)`.
+rule:
+  any:
+    - pattern: Option.getOrElse($OPT, () => false)
+    - pattern: Option.getOrElse($OPT, () => true)

@@ -1,0 +1,13 @@
+id: no-boolean-call
+language: TypeScript
+severity: error
+message: Don't use Boolean(value) as a truth test; compare explicitly.
+rule:
+  pattern: Boolean($ARG)
+---
+id: no-boolean-call-tsx
+language: Tsx
+severity: error
+message: Don't use Boolean(value) as a truth test; compare explicitly.
+rule:
+  pattern: Boolean($ARG)

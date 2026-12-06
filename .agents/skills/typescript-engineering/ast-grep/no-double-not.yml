@@ -1,0 +1,13 @@
+id: no-double-not
+language: TypeScript
+severity: error
+message: Don't use !! as a truth test; compare explicitly.
+rule:
+  pattern: "!!$ARG"
+---
+id: no-double-not-tsx
+language: Tsx
+severity: error
+message: Don't use !! as a truth test; compare explicitly.
+rule:
+  pattern: "!!$ARG"

@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "agentic-localization": {
+      "commit": "a68def0f1f6c52faca186f3ce668917ebe9da287",
+      "computedHash": "c533d2de33ddbd3d678030b99d79bfb8341e3958beccb5080118f46030c5ec89",
+      "skillPath": "skills/agentic-localization/SKILL.md",
+      "source": "shalemore/skills",
+      "sourceType": "github"
+    },
+    "issue-driven-fixes": {
+      "commit": "a68def0f1f6c52faca186f3ce668917ebe9da287",
+      "computedHash": "55ca6dc1930154248b57b3f99c37c5821160a0d087a1143e90a993726dbfd266",
+      "skillPath": "skills/issue-driven-fixes/SKILL.md",
+      "source": "shalemore/skills",
+      "sourceType": "github"
+    },
+    "typescript-engineering": {
+      "commit": "a68def0f1f6c52faca186f3ce668917ebe9da287",
+      "computedHash": "8dc9576dddccdadfcb6d00c99baf94033eb56ebab9f3d764b5cf9d9001f7f6cf",
+      "skillPath": "skills/typescript-engineering/SKILL.md",
+      "source": "shalemore/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -1,0 +1,21 @@
+id: no-manual-clamp
+language: TypeScript
+severity: error
+message: Use Effect's `Number.clamp` instead of nested `Math.min` / `Math.max`.
+rule:
+  any:
+    - pattern: Math.min($MAX, Math.max($MIN, $VAL))
+    - pattern: Math.min(Math.max($MIN, $VAL), $MAX)
+    - pattern: Math.max($MIN, Math.min($MAX, $VAL))
+    - pattern: Math.max(Math.min($MAX, $VAL), $MIN)
+---
+id: no-manual-clamp-tsx
+language: Tsx
+severity: error
+message: Use Effect's `Number.clamp` instead of nested `Math.min` / `Math.max`.
+rule:
+  any:
+    - pattern: Math.min($MAX, Math.max($MIN, $VAL))
+    - pattern: Math.min(Math.max($MIN, $VAL), $MAX)
+    - pattern: Math.max($MIN, Math.min($MAX, $VAL))
+    - pattern: Math.max(Math.min($MAX, $VAL), $MIN)

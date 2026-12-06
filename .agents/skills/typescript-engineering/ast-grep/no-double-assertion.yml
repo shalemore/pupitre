@@ -1,0 +1,17 @@
+id: no-double-assertion
+language: TypeScript
+severity: error
+message: Double type assertions (`as unknown as T` / `as any as T`) are forbidden; narrow or validate with a type guard or Effect `Schema`.
+rule:
+  any:
+    - pattern: $EXPR as unknown as $TYPE
+    - pattern: $EXPR as any as $TYPE
+---
+id: no-double-assertion-tsx
+language: Tsx
+severity: error
+message: Double type assertions (`as unknown as T` / `as any as T`) are forbidden; narrow or validate with a type guard or Effect `Schema`.
+rule:
+  any:
+    - pattern: $EXPR as unknown as $TYPE
+    - pattern: $EXPR as any as $TYPE

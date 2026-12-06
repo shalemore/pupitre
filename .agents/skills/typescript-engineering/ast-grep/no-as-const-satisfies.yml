@@ -1,0 +1,13 @@
+id: no-as-const-satisfies
+language: TypeScript
+severity: warning
+message: Avoid `as const satisfies`; lock exhaustive constants with `completeRecord<Union>()`, `exactLiterals<Union>()`, or `Record<Union, ...>`.
+rule:
+  pattern: $EXPR as const satisfies $TYPE
+---
+id: no-as-const-satisfies-tsx
+language: Tsx
+severity: warning
+message: Avoid `as const satisfies`; lock exhaustive constants with `completeRecord<Union>()`, `exactLiterals<Union>()`, or `Record<Union, ...>`.
+rule:
+  pattern: $EXPR as const satisfies $TYPE

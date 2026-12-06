@@ -1,0 +1,11 @@
+id: no-jsx-and-render
+language: Tsx
+severity: warning
+message: "Render conditionally with cond ? <X /> : null; cond && <X /> renders a stray 0."
+rule:
+  kind: jsx_expression
+  has:
+    kind: binary_expression
+    has:
+      kind: jsx_element
+      field: right
