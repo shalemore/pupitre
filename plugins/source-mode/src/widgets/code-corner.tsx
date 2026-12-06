@@ -117,13 +117,14 @@ const CodeCorner: Component<{
     // The fence line is hidden, so the change is the only way the language is edited. A language
     // replaces only its word, leaving attributes such as title=x after it; Plain text drops the
     // whole info string.
-    const change = (() => {
-      if (tag === "") return { from: fence.tailFrom, to: fence.tailTo, insert: "" };
-      if (fence.language === "") {
-        return { from: fence.tailFrom, to: fence.tailTo, insert: ` ${tag}` };
-      }
-      return { from: fence.from, to: fence.to, insert: tag };
-    })();
+    let change: { from: number; to: number; insert: string };
+    if (tag === "") {
+      change = { from: fence.tailFrom, to: fence.tailTo, insert: "" };
+    } else if (fence.language === "") {
+      change = { from: fence.tailFrom, to: fence.tailTo, insert: ` ${tag}` };
+    } else {
+      change = { from: fence.from, to: fence.to, insert: tag };
+    }
     props.view.dispatch({
       changes: change,
       userEvent: "input.format",

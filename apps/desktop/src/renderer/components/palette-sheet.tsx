@@ -1,6 +1,7 @@
 import { Input, ScrollView, Sheet } from "@pupitre/ui";
 import type { JSX } from "@solidjs/web";
 import { Command, CommandInput, CommandItem, CommandList } from "@ui-sdk/solid/command";
+import { cva } from "class-variance-authority";
 import { Option } from "effect";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
@@ -21,10 +22,11 @@ export interface PaletteSheetProps<Item> {
   children: (item: Item) => JSX.Element;
 }
 
-export const PALETTE_ITEM_CLASS =
-  "__INTERACTIVE__ flex w-full cursor-pointer items-center gap-3 rounded-md px-2.5 py-1.5 text-start text-xs text-muted-foreground outline-none data-highlighted:bg-selected data-highlighted:font-medium data-highlighted:text-foreground";
+export const paletteItemVariants = cva(
+  "__INTERACTIVE__ flex w-full cursor-pointer items-center gap-3 rounded-md px-2.5 py-1.5 text-start text-xs text-muted-foreground outline-none data-highlighted:bg-selected data-highlighted:font-medium data-highlighted:text-foreground",
+);
 
-export const PALETTE_STATUS_CLASS = "px-2.5 py-1.5 text-muted-foreground";
+export const paletteStatusVariants = cva("px-2.5 py-1.5 text-muted-foreground");
 
 /** Focuses `input` and stops Enter during IME composition from triggering a command item. */
 export function useCommandInputGuard(getInput: () => HTMLInputElement | undefined): void {
@@ -93,7 +95,7 @@ export function PaletteSheet<Item>(props: PaletteSheetProps<Item>) {
         >
           <For each={shown()}>
             {(row, index) => (
-              <CommandItem value={String(index())} class={PALETTE_ITEM_CLASS}>
+              <CommandItem value={String(index())} class={paletteItemVariants()}>
                 {props.children(row)}
               </CommandItem>
             )}
@@ -101,7 +103,7 @@ export function PaletteSheet<Item>(props: PaletteSheetProps<Item>) {
         </CommandList>
       </Command>
       <Show when={shown().length === 0 && props.emptyMessage !== undefined}>
-        <p role="status" class={PALETTE_STATUS_CLASS}>
+        <p role="status" class={paletteStatusVariants()}>
           {props.emptyMessage}
         </p>
       </Show>

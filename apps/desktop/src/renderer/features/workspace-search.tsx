@@ -18,8 +18,8 @@ import {
 } from "@ui-sdk/solid/command";
 import { createEffect, createMemo, createSignal, For, Show, type Component } from "solid-js";
 import {
-  PALETTE_ITEM_CLASS,
-  PALETTE_STATUS_CLASS,
+  paletteItemVariants,
+  paletteStatusVariants,
   useCommandInputGuard,
 } from "@/components/palette-sheet";
 import { SearchOptionToggles } from "@/components/search-option-toggles";
@@ -158,7 +158,7 @@ export const WorkspaceSearch: Component<WorkspaceSearchProps> = (props) => {
         </div>
 
         <Show when={props.root === undefined}>
-          <p role="status" class={PALETTE_STATUS_CLASS}>
+          <p role="status" class={paletteStatusVariants()}>
             {t().workspaceSearch.noFolder}
           </p>
         </Show>
@@ -168,7 +168,7 @@ export const WorkspaceSearch: Component<WorkspaceSearchProps> = (props) => {
           </p>
         </Show>
         <Show when={noResults()}>
-          <p role="status" class={PALETTE_STATUS_CLASS}>
+          <p role="status" class={paletteStatusVariants()}>
             {t().workspaceSearch.noResults}
           </p>
         </Show>
@@ -202,7 +202,7 @@ export const WorkspaceSearch: Component<WorkspaceSearchProps> = (props) => {
                   {(matchRow) => (
                     <CommandItem
                       value={String(matchRow.index)}
-                      class={cn(PALETTE_ITEM_CLASS, "gap-2 ps-6")}
+                      class={cn(paletteItemVariants(), "gap-2 ps-6")}
                     >
                       <span class="w-6 shrink-0 text-end text-2xs text-tertiary tabular-nums">
                         {matchRow.match.line}
