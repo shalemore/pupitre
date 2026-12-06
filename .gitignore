@@ -13,7 +13,7 @@ pnpm-debug.log*
 *.log
 .DS_Store
 
-# Notes the agent leaves for the developer about a finding, see .claude/skills/issue-driven-fixes
+# Notes the agent leaves for the developer about a finding, see the `issue-driven-fixes` skill (`shalemore/skills`)
 /NOTE-*.md
 
 # The agent's own working notes for this repository
