@@ -25,3 +25,14 @@ overrides:
 patchedDependencies:
   "@lezer/markdown@1.8.1": patches/@lezer__markdown@1.8.1.patch
   lucide-solid@1.77.0: patches/lucide-solid@1.77.0.patch
+
+# Packages whose bundled agent skills pnpm installs into .agents/skills.
+permissions:
+  "@solidjs/web":
+    skills: true
+  "@ui-sdk/core":
+    skills: true
+  solid-js:
+    skills: true
+  tsdown:
+    skills: true
