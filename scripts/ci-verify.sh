@@ -3,6 +3,10 @@ set -euo pipefail
 
 only="${1:-all}"
 
+if [[ ! -f .agents/skills/typescript-engineering/tsconfig.base.json ]]; then
+  npx -y skills add shalemore/skills
+fi
+
 if [[ "$only" == "e2e" ]]; then
   pnpm run build
   xvfb-run -a pnpm run test:e2e

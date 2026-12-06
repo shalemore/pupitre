@@ -59,7 +59,6 @@
   "devDependencies": {
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
-    "@tsconfig/strictest": "^2.0.9",
     "tsdown": "^0.23.7",
     "typescript": "7.1.0-beta",
     "vitest": "^5.1.1"

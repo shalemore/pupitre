@@ -172,7 +172,7 @@ describe("theme manifest schema", () => {
 
   it("offers the same locale codes the app knows", () => {
     const keyed = themeSchema.$defs.localizedText.oneOf[1];
-    if (keyed === undefined || !("propertyNames" in keyed)) {
+    if (keyed === undefined || !("propertyNames" in keyed) || keyed.propertyNames === undefined) {
       throw new Error("the schema lost its keyed form");
     }
     expect([...keyed.propertyNames.enum].toSorted()).toEqual([...LOCALE_CODES].toSorted());

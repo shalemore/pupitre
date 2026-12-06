@@ -29,7 +29,6 @@
   },
   "devDependencies": {
     "@ast-grep/cli": "^0.51.3",
-    "@shalemore/skills": "github:shalemore/skills",
     "@tsconfig/strictest": "^2.0.9",
     "jscpd": "^5.4.3",
     "knip": "^6.47.0",

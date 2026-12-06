@@ -15,8 +15,8 @@
       "sourceType": "github"
     },
     "typescript-engineering": {
-      "commit": "368ac37a5ee8824183dcb4aa35ce01ef5a7e9db8",
-      "computedHash": "301b0e524276e1bc3c42ad980770ad0909e9e18f8a4d50fc2cd75dab2f618d50",
+      "commit": "91a3216931b94151da4bc28579f449d3a24b0446",
+      "computedHash": "523aa79a28ad344cde200c3b5f751310eec7405b144c37251d715d9a9e5df60f",
       "skillPath": "skills/typescript-engineering/SKILL.md",
       "source": "shalemore/skills",
       "sourceType": "github"

@@ -1,5 +1,5 @@
-import base from "@shalemore/skills/oxlint";
 import { defineConfig } from "oxlint";
+import base from "./.agents/skills/typescript-engineering/oxlint.config.mjs";
 
 export default defineConfig({
   extends: [base],

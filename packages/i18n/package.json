@@ -28,7 +28,6 @@
     "effect": "^4.2.0"
   },
   "devDependencies": {
-    "@tsconfig/strictest": "^2.0.9",
     "solid-js": "^2.0.3",
     "vitest": "^5.1.1"
   },
