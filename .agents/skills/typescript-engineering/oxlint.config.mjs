@@ -22,7 +22,6 @@ export default defineConfig({
       { fixMixedExportsWithInlineTypeSpecifier: true },
     ],
     "typescript/no-explicit-any": "error",
-    "typescript/no-import-type-side-effects": "error",
     "typescript/no-non-null-asserted-nullish-coalescing": "error",
     "typescript/no-non-null-assertion": "error",
     "typescript/no-unnecessary-boolean-literal-compare": "error",
@@ -30,7 +29,10 @@ export default defineConfig({
     "typescript/no-unnecessary-type-arguments": "error",
     "typescript/no-unnecessary-type-assertion": "error",
     "typescript/prefer-includes": "error",
-    "typescript/prefer-nullish-coalescing": "error",
+    "typescript/prefer-nullish-coalescing": [
+      "error",
+      { ignoreConditionalTests: true, ignorePrimitives: { string: true } },
+    ],
     "typescript/prefer-optional-chain": "error",
     "typescript/prefer-string-starts-ends-with": "error",
     "typescript/switch-exhaustiveness-check": [
@@ -40,6 +42,8 @@ export default defineConfig({
 
     // --- Core ESLint: readability, modern syntax, and dead assignments ---
     "eslint/eqeqeq": "error",
+    // Sequential loops (polling, retries, cursor pagination) legitimately await each step.
+    "eslint/no-await-in-loop": "off",
     "eslint/no-duplicate-imports": ["error", { allowSeparateTypeImports: true }],
     "eslint/no-else-return": "error",
     "eslint/no-lonely-if": "error",
@@ -70,6 +74,9 @@ export default defineConfig({
       },
     ],
 
+    // Immutable object spread inside .map() is preferred over in-place Object.assign mutation.
+    "oxc/no-map-spread": "off",
+
     // --- Unicorn: modern platform APIs and concise idioms ---
     "unicorn/consistent-function-scoping": "off",
     "unicorn/no-lonely-if": "error",
@@ -83,7 +90,6 @@ export default defineConfig({
     "unicorn/prefer-date-now": "error",
     "unicorn/prefer-default-parameters": "error",
     "unicorn/prefer-export-from": "error",
-    "unicorn/prefer-global-this": "error",
     "unicorn/prefer-modern-dom-apis": "error",
     "unicorn/prefer-modern-math-apis": "error",
     "unicorn/prefer-negative-index": "error",

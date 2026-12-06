@@ -188,7 +188,7 @@ importers:
         version: 0.51.3
       '@shalemore/skills':
         specifier: github:shalemore/skills
-        version: https://codeload.github.com/shalemore/skills/tar.gz/24dec5078e5dd6f26924b245a435e09d671bf2f9
+        version: https://codeload.github.com/shalemore/skills/tar.gz/368ac37a5ee8824183dcb4aa35ce01ef5a7e9db8
       '@tsconfig/strictest':
         specifier: ^2.0.9
         version: 2.0.9
@@ -1877,8 +1877,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@shalemore/skills@https://codeload.github.com/shalemore/skills/tar.gz/24dec5078e5dd6f26924b245a435e09d671bf2f9':
-    resolution: {gitHosted: true, integrity: sha512-Nnf+QwuXZdMG4nqcai9+jNJWepOy7QSLrnpluejm1hEB5lO+ZBFyOWg87Rt0nga1VIUTHpKB5hHDi/5zgUhKXA==, tarball: https://codeload.github.com/shalemore/skills/tar.gz/24dec5078e5dd6f26924b245a435e09d671bf2f9}
+  '@shalemore/skills@https://codeload.github.com/shalemore/skills/tar.gz/368ac37a5ee8824183dcb4aa35ce01ef5a7e9db8':
+    resolution: {gitHosted: true, integrity: sha512-xUR559epqBG3ffwu4ADFBnE1ei7yVhRxq5zwYC87A0GQMHUgnwsq7c8lach2+UchcG8T1UUcuBqVpwWJIOb2Yg==, tarball: https://codeload.github.com/shalemore/skills/tar.gz/368ac37a5ee8824183dcb4aa35ce01ef5a7e9db8}
     version: 0.0.0
 
   '@sindresorhus/is@4.6.0':
@@ -5681,7 +5681,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@shalemore/skills@https://codeload.github.com/shalemore/skills/tar.gz/24dec5078e5dd6f26924b245a435e09d671bf2f9': {}
+  '@shalemore/skills@https://codeload.github.com/shalemore/skills/tar.gz/368ac37a5ee8824183dcb4aa35ce01ef5a7e9db8': {}
 
   '@sindresorhus/is@4.6.0': {}
 

@@ -159,10 +159,12 @@ only make code generation easier.
   hook dependency arrays, and manual memoization workarounds. Build DOM declaratively with JSX rather
   than `document.createElement` chains or HTML strings (except inside third-party extension points
   that require raw DOM). Style with **Tailwind CSS** directly in JSX `className` to preserve editor
-  completion; merge conditional or overridable classes with shadcn's standalone **`cn`** package
+  completion—never extract Tailwind classes into helper functions or plain string variables/maps.
+  Merge conditional or overridable classes with shadcn's standalone **`cn`** package
   (`import { cn } from "cn"`, or `npx shadcn@latest migrate cn`) instead of `clsx` +
-  `tailwind-merge`, and express multi-variant recipes with `cva` rather than `Record<..., string>`
-  class maps.
+  `tailwind-merge`, and express multi-branch or multi-variant recipes with **`cva`**
+  (`class-variance-authority`) so Tailwind IntelliSense, `oxfmt`, and `oxlint-tailwindcss` still
+  inspect and complete every class.
 - **Naming, imports, and module layout.** Use `kebab-case` for files and folders, `PascalCase` for
   components, `useXxx` / `createXxx` for hooks and reactive primitives, and `UPPER_SNAKE_CASE` for
   constants. Organize application code by feature (`features/<feature>`), shared helpers in `lib`,
