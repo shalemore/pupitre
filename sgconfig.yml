@@ -1,0 +1,2 @@
+ruleDirs:
+  - node_modules/@shalemore/skills/skills/typescript-engineering/ast-grep

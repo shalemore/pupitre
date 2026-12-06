@@ -35,6 +35,7 @@
     "ignoreCase": false
   },
   "ignorePatterns": [
+    ".agents/**",
     "node_modules/**",
     "apps/desktop/out/**",
     "apps/desktop/release/**",

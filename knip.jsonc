@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/knip/schema.json",
+  "ignore": [".agents/**"],
   // The electron-vite, Vite, Vitest and Playwright plugins read their own configs, so the entries
   // they cannot see are the ones listed here.
   "workspaces": {
