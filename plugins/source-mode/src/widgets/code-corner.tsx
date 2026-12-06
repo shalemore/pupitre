@@ -1,4 +1,5 @@
 import { LanguageDescription, syntaxTree } from "@codemirror/language";
+import type { ChangeSpec } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
 import { t } from "@pupitre/i18n/solid";
 import { codeLanguages, fencedText } from "@pupitre/markdown";
@@ -117,7 +118,7 @@ const CodeCorner: Component<{
     // The fence line is hidden, so the change is the only way the language is edited. A language
     // replaces only its word, leaving attributes such as title=x after it; Plain text drops the
     // whole info string.
-    let change: { from: number; to: number; insert: string };
+    let change: ChangeSpec;
     if (tag === "") {
       change = { from: fence.tailFrom, to: fence.tailTo, insert: "" };
     } else if (fence.language === "") {
