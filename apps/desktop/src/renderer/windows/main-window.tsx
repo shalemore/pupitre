@@ -11,6 +11,7 @@ import type { PluginDocumentInfo } from "@pupitre/plugin-sdk";
 import { messageOf } from "@pupitre/utils";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { cva } from "class-variance-authority";
+import { Number as EffectNumber } from "effect";
 import { createEffect, createMemo, createSignal, onSettled, Show, type Component } from "solid-js";
 import { isInsideFolder } from "@shared/paths";
 import { PopupLayer } from "@/components/popup-layer";
@@ -200,18 +201,15 @@ export const MainWindow: Component = () => {
   const [viewportWidth, setViewportWidth] = createSignal(window.innerWidth);
   makeEventListener(window, "resize", () => setViewportWidth(window.innerWidth));
   const startMaxWidth = () =>
-    Math.max(
-      SIDEBAR_WIDTH.min,
-      Math.min(
-        SIDEBAR_WIDTH.max,
-        viewportWidth() - (split() ? endWidth() : 0) - DOCUMENT_MIN_WIDTH,
-      ),
-    );
+    EffectNumber.clamp(viewportWidth() - (split() ? endWidth() : 0) - DOCUMENT_MIN_WIDTH, {
+      minimum: SIDEBAR_WIDTH.min,
+      maximum: SIDEBAR_WIDTH.max,
+    });
   const endMaxWidth = () =>
-    Math.max(
-      SIDEBAR_WIDTH.min,
-      Math.min(SIDEBAR_WIDTH.max, viewportWidth() - startWidth() - DOCUMENT_MIN_WIDTH),
-    );
+    EffectNumber.clamp(viewportWidth() - startWidth() - DOCUMENT_MIN_WIDTH, {
+      minimum: SIDEBAR_WIDTH.min,
+      maximum: SIDEBAR_WIDTH.max,
+    });
 
   // A folder the user opened shows at once, whatever document is open; while none is open the
   // sidebar keeps the folder it already shows, so opening a document further down the tree does not
@@ -613,7 +611,7 @@ export const MainWindow: Component = () => {
     cleanups.push(
       listen(window, "drop", (event) => {
         const file = event.dataTransfer?.files[0];
-        if (file && event.dataTransfer?.items[0]?.webkitGetAsEntry()?.isDirectory) {
+        if (file && event.dataTransfer.items[0]?.webkitGetAsEntry()?.isDirectory) {
           event.preventDefault();
           showFolder(desktop.getPathForFile(file));
           return;

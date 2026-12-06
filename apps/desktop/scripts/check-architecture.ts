@@ -216,7 +216,7 @@ for (const file of files) {
     if (Option.isNone(message)) continue;
     problems.push({
       file,
-      line: lineOf(text, match.index ?? 0),
+      line: lineOf(text, match.index),
       message: message.value,
       specifier,
     });

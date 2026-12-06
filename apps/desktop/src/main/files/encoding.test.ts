@@ -17,7 +17,7 @@ import {
 
 vi.mock("electron", () => ({
   BrowserWindow: vi.fn<() => object>(),
-  dialog: { showMessageBox: vi.fn<typeof import("electron").dialog.showMessageBox>() },
+  dialog: { showMessageBox: vi.fn<typeof dialog.showMessageBox>() },
 }));
 vi.mock("../i18n", async () => {
   const { getDictionary } = await import("@pupitre/i18n");

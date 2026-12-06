@@ -72,7 +72,7 @@ function readBlockCode(view: EditorView, container: HTMLElement): string {
       return view.state.sliceDoc(node.from, node.to);
     }
     if (node.name === "CodeBlock") {
-      return view.state.sliceDoc(node.from, node.to).replace(/^(?: {4}|\t)/gm, "");
+      return view.state.sliceDoc(node.from, node.to).replaceAll(/^(?: {4}|\t)/gm, "");
     }
     if (node.name === "FencedCode") {
       return fencedText(view.state, node);
@@ -117,12 +117,13 @@ const CodeCorner: Component<{
     // The fence line is hidden, so the change is the only way the language is edited. A language
     // replaces only its word, leaving attributes such as title=x after it; Plain text drops the
     // whole info string.
-    const change =
-      tag === ""
-        ? { from: fence.tailFrom, to: fence.tailTo, insert: "" }
-        : fence.language === ""
-          ? { from: fence.tailFrom, to: fence.tailTo, insert: ` ${tag}` }
-          : { from: fence.from, to: fence.to, insert: tag };
+    const change = (() => {
+      if (tag === "") return { from: fence.tailFrom, to: fence.tailTo, insert: "" };
+      if (fence.language === "") {
+        return { from: fence.tailFrom, to: fence.tailTo, insert: ` ${tag}` };
+      }
+      return { from: fence.from, to: fence.to, insert: tag };
+    })();
     props.view.dispatch({
       changes: change,
       userEvent: "input.format",

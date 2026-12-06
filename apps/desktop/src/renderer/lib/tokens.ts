@@ -1,6 +1,6 @@
 import type { TokenName } from "@shared/design-tokens";
 
-export type { TokenName };
+export type { TokenName } from "@shared/design-tokens";
 
 /** The value of a token on an element, or an empty string when no rule sets it. */
 export function readToken(

@@ -64,12 +64,9 @@ function fieldControl(
         step={field.type === "integer" ? 1 : "any"}
         onChange={(event) => {
           if (event.currentTarget.value.trim() === "") {
-            const fallback =
-              typeof field.default === "number"
-                ? field.default
-                : typeof field.minimum === "number"
-                  ? field.minimum
-                  : 0;
+            let fallback = 0;
+            if (typeof field.default === "number") fallback = field.default;
+            else if (typeof field.minimum === "number") fallback = field.minimum;
             onChange(fallback);
             return;
           }

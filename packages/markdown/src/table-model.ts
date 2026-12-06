@@ -205,7 +205,7 @@ export function insertRow(state: EditorState, table: TableModel, index: number):
   const columns = columnCount(table);
   const empty = rowSource(Array.from({ length: columns }, () => ""));
   // The new line repeats the quote or list indentation the table sits in
-  const after = (index > 1 && table.rows[index - 1]) || table.delimiter;
+  const after = (index > 1 ? table.rows[index - 1] : undefined) ?? table.delimiter;
   const line = state.doc.lineAt(after.from);
   const prefix = state.sliceDoc(line.from, after.from);
   return { from: line.to, insert: `\n${prefix}${empty}` };

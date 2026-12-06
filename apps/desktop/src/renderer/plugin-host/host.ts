@@ -168,13 +168,15 @@ try {
   // The schema and the words around it belong to the plugin; the app only stores and draws them
   const settings = definition.settings;
   if (settings !== undefined) {
+    const defaults = Schema.decodeUnknownResult(settings.schema)({});
+    if (Result.isFailure(defaults)) throw defaults.failure;
     await bridge.invoke("host.settings", {
       // The plugin owns the schema; the host stores the JSON Schema and draws the fields from it
       schema: Schema.toJsonSchemaDocument(settings.schema).schema,
       title: settings.title,
       description: settings.description,
       fields: settings.fields,
-      defaults: Schema.decodeUnknownSync(settings.schema)({}),
+      defaults: defaults.success,
     });
   }
 
@@ -195,7 +197,7 @@ try {
     const parsed = Schema.decodeUnknownResult(declared.schema)(isRecord(value) ? value : {});
     if (Result.isSuccess(parsed)) return parsed.success;
     console.error("The plugin settings do not match its schema", parsed.failure);
-    return Schema.decodeUnknownSync(declared.schema)({});
+    return Result.getOrElse(Schema.decodeUnknownResult(declared.schema)({}), () => ({}));
   }
 
   currentSettings = valuesFrom(await bridge.invoke("settings.get"));

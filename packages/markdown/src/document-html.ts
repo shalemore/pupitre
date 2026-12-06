@@ -203,7 +203,7 @@ async function codeBlock(ctx: ExportContext, block: SyntaxNode): Promise<string>
   // Indented code keeps its indentation in the source, not in what it shows
   const code =
     block.name === "CodeBlock"
-      ? state.sliceDoc(block.from, block.to).replace(/^(?: {4}|\t)/gm, "")
+      ? state.sliceDoc(block.from, block.to).replaceAll(/^(?: {4}|\t)/gm, "")
       : fencedText(state, block);
   const info = block.getChild("CodeInfo");
   const language = info ? (state.sliceDoc(info.from, info.to).trim().split(/\s+/)[0] ?? "") : "";
@@ -290,12 +290,13 @@ async function listItem(
     marker === undefined
       ? "md-list-item"
       : `md-list-item ${checked ? "md-task md-task-checked" : "md-task"}`;
-  const bullet =
-    marker !== undefined
-      ? ""
-      : number === undefined
+  let bullet = "";
+  if (marker === undefined) {
+    bullet =
+      number === undefined
         ? '<span class="md-list-bullet"></span>'
         : `<span class="md-list-mark">${number}. </span>`;
+  }
   return `<li class="${classes}" data-list-depth="${depth}">${box}${bullet}${inline.trim()}${nested}</li>`;
 }
 

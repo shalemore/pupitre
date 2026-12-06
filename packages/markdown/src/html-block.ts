@@ -136,8 +136,12 @@ function elementOf(source: string, node: SyntaxNode): HtmlElement | undefined {
   const alignment = alignmentOf(attributes.get("align"));
   const closeTag = node.getChild("CloseTag");
   // A complete closing tag has to name this element; a missing one is content to the source's end
-  if (closeTag !== null && closeTag.getChild("EndTag") !== null) {
-    if (textOf(source, closeTag.getChild("TagName")).toLowerCase() !== tag) return undefined;
+  if (
+    closeTag !== null &&
+    closeTag.getChild("EndTag") !== null &&
+    textOf(source, closeTag.getChild("TagName")).toLowerCase() !== tag
+  ) {
+    return undefined;
   }
   const children: HtmlElement[] = [];
   for (let child = node.firstChild; child; child = child.nextSibling) {

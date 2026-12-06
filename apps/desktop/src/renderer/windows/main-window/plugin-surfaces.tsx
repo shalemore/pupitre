@@ -47,7 +47,7 @@ const SurfaceHost: Component<{ id: string; kind: SurfaceKind }> = (props) => {
   );
 
   onSettled(() => {
-    let queue: PointerSample[] = [];
+    const queue: PointerSample[] = [];
     let pending = 0;
     const flush = () => {
       pending = 0;

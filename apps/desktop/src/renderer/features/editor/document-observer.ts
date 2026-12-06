@@ -45,7 +45,7 @@ export function documentObserver(observer: DocumentObserver, scroller: HTMLEleme
     };
     // Scrolling fires far more often than a frame; the outline only needs this frame's position
     const schedule = () => {
-      if (frame === undefined) frame = requestAnimationFrame(report);
+      frame ??= requestAnimationFrame(report);
     };
 
     observer.onDocChange(view.state);

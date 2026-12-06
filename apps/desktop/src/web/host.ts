@@ -90,8 +90,11 @@ function followColorScheme(): void {
         const scheme = /prefers-color-scheme:\s*(dark|light)/.exec(original)?.[1];
         if (scheme !== undefined) {
           const matches = (scheme === "dark") === (settings.colorScheme === "dark");
-          rule.media.mediaText =
-            settings.colorScheme === "system" ? original : matches ? "all" : "not all";
+          if (settings.colorScheme === "system") {
+            rule.media.mediaText = original;
+          } else {
+            rule.media.mediaText = matches ? "all" : "not all";
+          }
         }
       }
       if (rule instanceof CSSGroupingRule) visit(rule.cssRules);
@@ -364,11 +367,12 @@ const handlers: Handlers = {
       const key = Option.getOrUndefined(pinKeyOf(raw));
       if (key === undefined) continue;
       const path = `${root}/${key}`;
-      const kind = files.has(path)
-        ? "file"
-        : [...files.keys()].some((file) => isInsideFolder(path, file))
-          ? "directory"
-          : undefined;
+      let kind: "file" | "directory" | undefined;
+      if (files.has(path)) {
+        kind = "file";
+      } else if ([...files.keys()].some((file) => isInsideFolder(path, file))) {
+        kind = "directory";
+      }
       if (kind === undefined) continue;
       entries.push({ name: key.split("/").at(-1) ?? key, path, kind, relative: key });
     }

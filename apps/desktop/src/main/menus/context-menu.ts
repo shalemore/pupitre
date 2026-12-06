@@ -45,18 +45,19 @@ export function setupContextMenu(webContents: WebContents, options: ContextMenuO
             sendTo(webContents, "app:command", command),
           )
         : [];
-    const editItems: MenuItemConstructorOptions[] = params.isEditable
-      ? [
-          { label: labels.cut, role: "cut", enabled: editFlags.canCut },
-          { label: labels.copy, role: "copy", enabled: editFlags.canCopy },
-          { label: labels.paste, role: "paste", enabled: editFlags.canPaste },
-          { label: labels.pastePlain, role: "pasteAndMatchStyle", enabled: editFlags.canPaste },
-          separator,
-          { label: labels.selectAll, role: "selectAll", enabled: editFlags.canSelectAll },
-        ]
-      : params.selectionText.trim()
-        ? [{ label: labels.copy, role: "copy" }]
-        : [];
+    let editItems: MenuItemConstructorOptions[] = [];
+    if (params.isEditable) {
+      editItems = [
+        { label: labels.cut, role: "cut", enabled: editFlags.canCut },
+        { label: labels.copy, role: "copy", enabled: editFlags.canCopy },
+        { label: labels.paste, role: "paste", enabled: editFlags.canPaste },
+        { label: labels.pastePlain, role: "pasteAndMatchStyle", enabled: editFlags.canPaste },
+        separator,
+        { label: labels.selectAll, role: "selectAll", enabled: editFlags.canSelectAll },
+      ];
+    } else if (params.selectionText.trim()) {
+      editItems = [{ label: labels.copy, role: "copy" }];
+    }
     const groups = [spelling, formatting, editItems].filter((group) => group.length > 0);
     if (groups.length === 0) return;
     // The menu belongs to the frame that was right-clicked, not to whichever window has the focus

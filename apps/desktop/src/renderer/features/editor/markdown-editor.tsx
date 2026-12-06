@@ -63,7 +63,7 @@ import {
 } from "@pupitre/plugin-source-mode";
 import { ScrollView } from "@pupitre/ui";
 import { debounce, escapeHtml, messageOf } from "@pupitre/utils";
-import { Option } from "effect";
+import { Number as EffectNumber, Option } from "effect";
 import { createEffect, createSignal, onSettled, untrack, type Component } from "solid-js";
 import { shownTheme } from "@/lib/appearance";
 import {
@@ -768,7 +768,10 @@ export const MarkdownEditor: Component<MarkdownEditorProps> = (props) => {
       scrollTo: scrollToPosition,
       scrollToLine: (line) => {
         // A plugin counts lines from one; a request past either end still lands in the document
-        const number = Math.min(Math.max(1, Math.trunc(line)), view.state.doc.lines);
+        const number = EffectNumber.clamp(Math.trunc(line), {
+          minimum: 1,
+          maximum: view.state.doc.lines,
+        });
         scrollToPosition(view.state.doc.line(number).from);
       },
       revealRange: (from, to) => {

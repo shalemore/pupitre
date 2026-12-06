@@ -154,7 +154,7 @@ export const FolderTree: Component<FolderTreeProps> = (props) => {
   const togglePin = (entry: FolderEntry) => {
     const key = Option.getOrUndefined(relativeToFolder(props.root, entry.path));
     if (key === undefined) return;
-    const current = pins() ?? [];
+    const current = pins();
     const next = current.some((pin) => pin.path === entry.path)
       ? current.filter((pin) => pin.path !== entry.path).map((pin) => pin.relative)
       : [...current.map((pin) => pin.relative), key];
@@ -163,23 +163,25 @@ export const FolderTree: Component<FolderTreeProps> = (props) => {
 
   /** Keeps a pin on a file or folder that was renamed, and on the pins under a renamed folder. */
   const movePins = async (oldPath: string, newPath: string) => {
-    const current = pins() ?? [];
-    let changed = false;
+    const current = pins();
+    const hasMoved = current.some(
+      (pin) => pin.path === oldPath || isInsideFolder(oldPath, pin.path),
+    );
+    if (!hasMoved) return;
     const next = current.flatMap((pin) => {
       if (pin.path !== oldPath && !isInsideFolder(oldPath, pin.path)) {
         return [pin.relative];
       }
-      changed = true;
       const key = Option.getOrUndefined(
         relativeToFolder(props.root, `${newPath}${pin.path.slice(oldPath.length)}`),
       );
       return key === undefined ? [] : [key];
     });
-    if (changed) await setPins(next);
+    await setPins(next);
   };
 
   const removePins = async (path: string) => {
-    const current = pins() ?? [];
+    const current = pins();
     const next = current
       .filter((pin) => pin.path !== path && !isInsideFolder(path, pin.path))
       .map((pin) => pin.relative);

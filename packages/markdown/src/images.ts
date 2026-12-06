@@ -372,7 +372,7 @@ function tagAttributeRange(
     const value = quoted ?? match[4];
     if (value === undefined) return Option.none();
     // The match ends right after the value, so the range counts back from there
-    const end = (match.index ?? 0) + match[0].length - (quoted === undefined ? 0 : 1);
+    const end = match.index + match[0].length - (quoted === undefined ? 0 : 1);
     return Option.some({ from: end - value.length, to: end });
   }
   return Option.none();

@@ -21,5 +21,5 @@ export function escapeHtml(text: string): string {
 export function textOfHtml(html: string): string {
   const template = document.createElement("template");
   template.innerHTML = html;
-  return template.content.textContent ?? "";
+  return template.content.textContent;
 }

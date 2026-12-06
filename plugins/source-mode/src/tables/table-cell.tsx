@@ -1,5 +1,5 @@
 import type { EditorView } from "@codemirror/view";
-import { imageIn, InlineImage, setImageLayout } from "@pupitre/markdown";
+import { imageIn, type InlineImage, setImageLayout } from "@pupitre/markdown";
 import { Option } from "effect";
 import { type Component, createEffect } from "solid-js";
 import { imageDom } from "#images/image-widget";
@@ -16,7 +16,7 @@ export const TableCellImage: Component<{ view: EditorView; image: InlineImage }>
     () => props.image,
     (item) => {
       const image = imageIn(props.view.state, item.from, item.to);
-      if (host === undefined || image === undefined) return;
+      if (host === undefined || Option.isNone(image)) return;
       host.replaceChildren(
         imageDom(props.view, item.src, item.alt, item.title, item, true, undefined, (change) => {
           const current = Option.getOrNull(imageIn(props.view.state, item.from, item.to));

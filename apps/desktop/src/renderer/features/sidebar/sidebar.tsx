@@ -1,6 +1,7 @@
 import { t } from "@pupitre/i18n/solid";
 import { cn, IconButton, ScrollView, SegmentedControl, ToggleIconButton } from "@pupitre/ui";
 import type { JSX } from "@solidjs/web";
+import { Number as EffectNumber } from "effect";
 import { ChevronRight, Folder, ListTree, Pin } from "lucide-solid";
 import { createSignal, type Component, Show } from "solid-js";
 import { distanceFromEnd, distanceFromStart, isRtl } from "@/lib/rtl";
@@ -47,18 +48,26 @@ export const SidebarSlot: Component<SidebarSlotProps> = (props) => {
   const shownWidth = () => Math.min(props.width, props.maxWidth);
   const resize = (width: number) =>
     props.onWidthChange(
-      Math.min(props.maxWidth, Math.max(SIDEBAR_WIDTH.min, Math.min(SIDEBAR_WIDTH.max, width))),
+      Math.min(
+        props.maxWidth,
+        EffectNumber.clamp(width, { minimum: SIDEBAR_WIDTH.min, maximum: SIDEBAR_WIDTH.max }),
+      ),
     );
   /** How far the pointer is from the window edge this sidebar sits at. */
   const fromEdge = (clientX: number) =>
     props.side === "start" ? distanceFromStart(clientX) : distanceFromEnd(clientX);
+
+  const containerWidth = () => {
+    if (props.shown) return `${shownWidth()}px`;
+    return folded() ? `${RAIL_WIDTH}px` : "0px";
+  };
 
   return (
     <div
       // The resize handle belongs to the sidebar as far as the immersive window's hover goes
       data-sidebar={props.side}
       style={{
-        width: props.shown ? `${shownWidth()}px` : folded() ? `${RAIL_WIDTH}px` : "0px",
+        width: containerWidth(),
       }}
       class={cn(
         "relative shrink-0 overflow-hidden print:hidden",

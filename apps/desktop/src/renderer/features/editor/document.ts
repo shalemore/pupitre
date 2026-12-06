@@ -2,6 +2,7 @@ import { MARKDOWN_FILE } from "@pupitre/desktop-api";
 import { t } from "@pupitre/i18n/solid";
 import { codeLanguageFor, pageStyle } from "@pupitre/markdown";
 import { escapeHtml, fileNameOf } from "@pupitre/utils";
+import { Option } from "effect";
 import { withoutDocumentExtension } from "@/lib/file";
 import { pageEnvironment } from "./page-environment";
 import editorCss from "./editor.css?raw";
@@ -17,7 +18,7 @@ export function documentTitle(path: string | undefined): string {
 /** Only a file whose extension is Markdown is rendered as Markdown; never guess from the text. */
 export function documentKind(path: string | undefined): DocumentKind {
   if (path === undefined || MARKDOWN_FILE.test(path)) return "markdown";
-  return codeLanguageFor(path) === undefined ? "text" : "code";
+  return Option.isNone(codeLanguageFor(path)) ? "text" : "code";
 }
 
 /** A page that shows a text or code file as it is, for the HTML and image exports. */

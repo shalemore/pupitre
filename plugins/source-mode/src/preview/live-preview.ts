@@ -1,6 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
-import { type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { type DecorationSet, type EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import {
   detailsAnimationChanged,
@@ -78,7 +78,10 @@ function visit(builder: DecorationBuilder, node: SyntaxNode): boolean {
   const html = source === undefined ? undefined : htmlBlockPreview(source);
   // A picture written as an `<img>` tag keeps the caption line a Markdown picture shows
   const picture = source !== undefined && Option.isSome(parseImageTag(source));
-  const block = html !== undefined ? undefined : picture ? "md-image-source" : blockClass(name);
+  let block: string | undefined;
+  if (html === undefined) {
+    block = picture ? "md-image-source" : blockClass(name);
+  }
   // A setext underline is not part of the heading's text; it is styled as syntax below
   if (block) builder.lineClass(node.from, name.startsWith("Setext") ? node.from : node.to, block);
   if (INLINE_CONTAINER.test(name)) visitInlineHtml(builder, node);

@@ -195,7 +195,7 @@ domain logic.
   ordering (`sortImports`).
 - **Linting & Type Checking (`oxlint` + `tsgo`):** Run `oxlint --type-aware --type-check` alongside
   `tsgo --noEmit` (with `@tsconfig/strictest`). Prefer `oxlint` over custom AST rules whenever
-  `oxlint` can check and `--fix` a rule natively. The bundled `oxlint.config.ts` enforces strict
+  `oxlint` can check and `--fix` a rule natively. The bundled `oxlint.config.mjs` enforces strict
   TypeScript (`consistent-type-imports`, `consistent-type-exports`, `no-explicit-any`,
   `no-import-type-side-effects`, `no-non-null-assertion`, `no-unnecessary-condition`,
   `no-unnecessary-type-assertion`, `no-unnecessary-type-arguments`, `prefer-nullish-coalescing`,
@@ -262,7 +262,7 @@ repository as a Git devDependency (`github:shalemore/skills`) and keep only mini
 
 ## Bundled Assets
 
-- `oxlint.config.ts` — shared base `oxlint` configuration (exported as `@shalemore/skills/oxlint`).
+- `oxlint.config.mjs` — shared base `oxlint` configuration (exported as `@shalemore/skills/oxlint`).
 - `sgconfig.yml` & `ast-grep/` — consolidated `ast-grep` rule set (`.ts` and `.tsx`, exported as
   `@shalemore/skills/sgconfig` and `@shalemore/skills/ast-grep`).
 - `scripts/` — reusable `audit-patterns.ts`, `audit-react-compiler.ts`, `codemod.ts`, and

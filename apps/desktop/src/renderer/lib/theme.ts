@@ -273,7 +273,7 @@ export function applyThemeCss(css: string): void {
  */
 export function activeThemeCss(): string {
   const element = document.querySelector("style[data-theme-style]");
-  return element instanceof HTMLStyleElement ? (element.textContent ?? "") : "";
+  return element instanceof HTMLStyleElement ? element.textContent : "";
 }
 
 function safeHex(value: string, fallback: string): string {

@@ -1,4 +1,4 @@
-import { getSearchQuery, SearchQuery } from "@codemirror/search";
+import { getSearchQuery, type SearchQuery } from "@codemirror/search";
 import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { nextSlice } from "@/lib/time-slice";

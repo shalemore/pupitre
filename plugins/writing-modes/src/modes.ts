@@ -244,18 +244,13 @@ export function scrollToHoldLine(
       if (rect === null) return null;
       const scroller = findVerticalScroller(view.scrollDOM);
       const box = scroller.getBoundingClientRect();
-      const currentY =
-        position === "center"
-          ? (rect.top + rect.bottom) / 2
-          : position === "top"
-            ? rect.top
-            : rect.bottom;
-      const targetY =
-        position === "center"
-          ? box.top + box.height / 2
-          : position === "top"
-            ? box.top + TYPEWRITER_EDGE_MARGIN
-            : box.bottom - TYPEWRITER_EDGE_MARGIN;
+      let currentY = rect.bottom;
+      if (position === "center") currentY = (rect.top + rect.bottom) / 2;
+      else if (position === "top") currentY = rect.top;
+
+      let targetY = box.bottom - TYPEWRITER_EDGE_MARGIN;
+      if (position === "center") targetY = box.top + box.height / 2;
+      else if (position === "top") targetY = box.top + TYPEWRITER_EDGE_MARGIN;
       const delta = currentY - targetY;
       if (Math.abs(delta) < 1) return null;
       return { scroller, top: Math.max(0, scroller.scrollTop + delta) };

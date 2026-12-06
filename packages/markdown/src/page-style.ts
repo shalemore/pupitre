@@ -66,9 +66,6 @@ function alertIcon(path: string): string {
 /** The custom properties the editor and a theme read; a theme's own tokens come with its CSS. */
 const TOKEN_NAME = /^--(?:ui|md|font|radius|syntax|alert|diagram|shadow|brand)-/;
 
-/** The rules the exported markup can use, which all carry the `md-` classes the editor renders with. */
-const MD_SELECTOR = /\.md-/;
-
 /** The custom properties a computed style carries, when they are ones the document rules read. */
 function customPropertyNames(style: CSSStyleDeclaration): Set<string> {
   const names = new Set<string>();
@@ -104,7 +101,7 @@ function mdRules(rules: CSSRuleList): string {
   const parts: string[] = [];
   for (const rule of Array.from(rules)) {
     if (rule instanceof CSSStyleRule) {
-      if (MD_SELECTOR.test(rule.selectorText)) parts.push(rule.cssText);
+      if (rule.selectorText.includes(".md-")) parts.push(rule.cssText);
     } else if (rule instanceof CSSMediaRule) {
       const inner = mdRules(rule.cssRules);
       if (inner !== "") parts.push(`@media ${rule.conditionText} {\n${inner}\n}`);
@@ -157,13 +154,13 @@ function editorStyle(editorCss: string): string {
  */
 function themeRules(css: string, dark: boolean): string {
   if (css === "") return "";
-  return css.replace(/@media([^{]+)/gi, (full, query: string) => {
+  return css.replaceAll(/@media([^{]+)/gi, (full, query: string) => {
     if (!/prefers-color-scheme/i.test(query)) return full;
     if (/^\s*\(\s*prefers-color-scheme:\s*(dark|light)\s*\)\s*$/i.test(query)) {
       const scheme = /:\s*(dark|light)/i.exec(query)?.[1]?.toLowerCase();
       return scheme === (dark ? "dark" : "light") ? "@media all" : "@media not all";
     }
-    const rewritten = query.replace(
+    const rewritten = query.replaceAll(
       /\(\s*prefers-color-scheme:\s*(dark|light)\s*\)/gi,
       (_part, scheme: string) =>
         (scheme.toLowerCase() === "dark") === dark

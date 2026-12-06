@@ -1,4 +1,4 @@
-import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { type EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { readDuration } from "@pupitre/utils";
 
 /**

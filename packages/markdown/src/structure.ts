@@ -84,7 +84,7 @@ function htmlHeadings(state: EditorState, from: number, to: number): OutlineHead
   const tags = [...source.matchAll(/<h([1-6])\b[^>]*>/gi)];
   return [...elements].map((element, index) => ({
     level: Number(element.tagName.slice(1)),
-    text: element.textContent?.trim() ?? "",
+    text: element.textContent.trim(),
     pos: from + (tags[index]?.index ?? 0),
   }));
 }

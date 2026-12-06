@@ -55,16 +55,15 @@ const UnsavedDialog: Component<UnsavedDialogProps> = (props) => {
 };
 
 /** Shows the unsaved-changes question the web demo's host asks, and resolves with the answer. */
-export function showUnsavedDialog(labels: UnsavedDialogLabels): Promise<UnsavedChoice> {
+export async function showUnsavedDialog(labels: UnsavedDialogLabels): Promise<UnsavedChoice> {
   const container = document.createElement("div");
   document.body.append(container);
   const { promise, resolve } = Promise.withResolvers<UnsavedChoice>();
-  let dispose: (() => void) | undefined;
-  const finish = (choice: UnsavedChoice) => {
-    dispose?.();
+  const dispose = render(() => <UnsavedDialog {...labels} onChoose={resolve} />, container);
+  try {
+    return await promise;
+  } finally {
+    dispose();
     container.remove();
-    resolve(choice);
-  };
-  dispose = render(() => <UnsavedDialog {...labels} onChoose={finish} />, container);
-  return promise;
+  }
 }

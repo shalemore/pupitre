@@ -28,7 +28,7 @@ export function visitLink(builder: DecorationBuilder, node: SyntaxNode): void {
   // inside still reads as it is written, inline HTML included
   if (
     node.getChild("URL") === null &&
-    referenceTarget(builder.state, node, open.to, close.from) === undefined
+    Option.isNone(referenceTarget(builder.state, node, open.to, close.from))
   ) {
     return;
   }

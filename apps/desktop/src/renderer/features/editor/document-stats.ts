@@ -2,6 +2,7 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import type { ChangeSet, EditorState } from "@codemirror/state";
 import { readableText } from "@pupitre/markdown";
 import { debounce } from "@pupitre/utils";
+import { Number as EffectNumber } from "effect";
 import { countText, countTextFast, type TextStats } from "@/lib/text-stats";
 import { nextSlice } from "@/lib/time-slice";
 
@@ -25,7 +26,7 @@ function countTextRange(state: EditorState, from: number, to: number): TextStats
 function sliceEnd(state: EditorState, from: number, limit = state.doc.length): number {
   if (from + CHUNK >= limit) return limit;
   const line = state.doc.lineAt(from + CHUNK);
-  return Math.min(Math.max(line.to, from), limit);
+  return EffectNumber.clamp(line.to, { minimum: from, maximum: limit });
 }
 
 /** The counts of a range, exact where it is small enough to afford the segmenter. */
@@ -225,17 +226,17 @@ export function createStatsTracker(report: (stats: TextStats) => void): StatsTra
   ): boolean => {
     const changed: ChangedRange[] = [];
     let edited = 0;
-    let tooBroad = false;
+    const scan = { tooBroad: false };
     changes.iterChangedRanges((fromA, toA, fromB, toB) => {
-      if (tooBroad) return;
+      if (scan.tooBroad) return;
       edited += toA - fromA + toB - fromB;
       if (changed.length >= MAX_INCREMENTAL_RANGES || edited > MAX_INCREMENTAL_CHARACTERS) {
-        tooBroad = true;
+        scan.tooBroad = true;
         return;
       }
       changed.push({ fromA, toA, fromB, toB });
     });
-    if (tooBroad || changed.length === 0) return false;
+    if (scan.tooBroad || changed.length === 0) return false;
 
     const beforeLines = mergeLines(
       changed.map((range) => changedLines(fromState, range.fromA, range.toA)),

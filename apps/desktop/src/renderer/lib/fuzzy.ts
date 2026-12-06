@@ -40,7 +40,7 @@ export function matchRanges(text: string, query: string): MatchRange[] | undefin
     if (char !== wanted[at]) continue;
     at += 1;
     const last = ranges.at(-1);
-    if (last !== undefined && last.to === start) last.to = end;
+    if (last?.to === start) last.to = end;
     else ranges.push({ from: start, to: end });
   }
   return at === wanted.length ? ranges : undefined;

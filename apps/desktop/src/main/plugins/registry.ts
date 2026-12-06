@@ -274,7 +274,7 @@ export function updatePluginSettings(id: string, values: Readonly<Record<string,
   if (meta === undefined) throw new Error("The plugin declares no settings");
   validateSettingsValues(meta.schema, values);
   const text = JSON.stringify(values);
-  if (text === undefined || Buffer.byteLength(text, "utf8") > MAX_SETTINGS_BYTES) {
+  if (Buffer.byteLength(text, "utf8") > MAX_SETTINGS_BYTES) {
     throw new Error("The plugin settings are too large");
   }
   const copy: Record<string, unknown> = { ...values };

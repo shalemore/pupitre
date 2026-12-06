@@ -82,7 +82,8 @@ export function createImmersiveChrome(options: ChromeOptions) {
       // A sidebar scrolls on its own; folding the chrome under a pointer that reads it would move the list
       if (target?.closest("[data-sidebar]")) return false;
       const port = target?.closest<HTMLElement>("[data-scroll-view]");
-      const pushing = event.deltaY < 0 && port != null && port.scrollTop <= 0;
+      const atTop = port !== null && port !== undefined && port.scrollTop <= 0;
+      const pushing = event.deltaY < 0 && atTop;
       if (!pushing) {
         pushed = 0;
         // Only the whole chrome, standing at the top of the document, takes the scroll itself;
@@ -92,8 +93,7 @@ export function createImmersiveChrome(options: ChromeOptions) {
           titleBarVisible() &&
           sidebarVisible() &&
           endSidebarVisible() &&
-          port != null &&
-          port.scrollTop <= 0;
+          atTop;
         hide();
         return folded;
       }

@@ -200,7 +200,9 @@ function parseSemver(version: string): Option.Option<[number, number, number]> {
   if (clean === undefined) return Option.none();
   const parts = clean.split(".");
   if (parts.length !== 3) return Option.none();
-  const [major, minor, patch] = parts.map((part) => (/^\d+$/.test(part) ? Number(part) : NaN));
+  const [major, minor, patch] = parts.map((part) =>
+    /^\d+$/.test(part) ? Number(part) : Number.NaN,
+  );
   if (major === undefined || minor === undefined || patch === undefined) return Option.none();
   const isVersion = [major, minor, patch].every((part) => Number.isInteger(part));
   return isVersion ? Option.some([major, minor, patch]) : Option.none();

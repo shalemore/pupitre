@@ -239,28 +239,40 @@ function hasRenderedBlockOrSpill(state: EditorState, from: number, to: number): 
   return found;
 }
 
+function touchesDecoration(
+  decorations: RenderedBlocksState["decorations"],
+  from: number,
+  to: number,
+): boolean {
+  let hit = false;
+  decorations.between(from, to, () => {
+    hit = true;
+    return false;
+  });
+  return hit;
+}
+
 function mapDecorations(
   current: RenderedBlocksState,
   tr: Transaction,
 ): RenderedBlocksState | undefined {
   if (current.hasToc) return undefined;
   let ranges = 0;
-  let canMap = true;
+  const status = { canMap: true };
   tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
-    if (!canMap || ++ranges > 8) {
-      canMap = false;
+    if (!status.canMap || ++ranges > 8) {
+      status.canMap = false;
       return;
     }
     const firstLineA = tr.startState.doc.lineAt(fromA);
     const checkFromA =
       firstLineA.number > 1 ? tr.startState.doc.line(firstLineA.number - 1).from : firstLineA.from;
     const checkToA = tr.startState.doc.lineAt(toA).to;
-    current.decorations.between(checkFromA, checkToA, () => {
-      canMap = false;
-      return false;
-    });
-    if (!canMap || current.sensitive.some(({ from, to }) => from <= checkToA && to >= checkFromA)) {
-      canMap = false;
+    if (
+      touchesDecoration(current.decorations, checkFromA, checkToA) ||
+      current.sensitive.some(({ from, to }) => from <= checkToA && to >= checkFromA)
+    ) {
+      status.canMap = false;
       return;
     }
     const firstLineB = tr.state.doc.lineAt(fromB);
@@ -271,10 +283,10 @@ function mapDecorations(
       hasRenderedBlockOrSpill(tr.startState, checkFromA, checkToA) ||
       hasRenderedBlockOrSpill(tr.state, checkFromB, checkToB)
     ) {
-      canMap = false;
+      status.canMap = false;
     }
   });
-  if (!canMap) return undefined;
+  if (!status.canMap) return undefined;
   const decorations = current.decorations.map(tr.changes);
   if (current.sensitive.length === 0) {
     return decorations === current.decorations

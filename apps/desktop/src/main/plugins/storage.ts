@@ -13,7 +13,6 @@ function read(folder: string): Record<string, unknown> {
 
 function write(folder: string, value: Record<string, unknown>): void {
   const text = JSON.stringify(value);
-  if (text === undefined) throw new Error("The value cannot be stored as JSON");
   if (Buffer.byteLength(text, "utf8") > MAX_BYTES) {
     throw new Error("The plugin storage is full");
   }

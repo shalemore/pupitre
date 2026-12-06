@@ -31,8 +31,7 @@ export interface ComboboxProps {
 /** Whether an option matches a query that is already trimmed and lower-cased. */
 function matches(option: SelectOption, query: string): boolean {
   if (option.label.toLocaleLowerCase().includes(query)) return true;
-  const description = option.description;
-  return description !== undefined && description.toLocaleLowerCase().includes(query);
+  return option.description?.toLocaleLowerCase().includes(query) ?? false;
 }
 
 /**

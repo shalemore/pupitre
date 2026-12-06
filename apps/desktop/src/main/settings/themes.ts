@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { ImportedTheme } from "@pupitre/desktop-api";
 import { watch, type FSWatcher } from "chokidar";
+import { Array } from "effect";
 import { app, shell } from "electron";
 import { broadcast } from "../broadcast";
 import { createDebouncedTask } from "../debounced-task";
@@ -55,11 +56,9 @@ function watchRoot(root: string): void {
 }
 
 function rewatch(): void {
-  const nextRoots = [
-    ...new Set(
-      [globalRoot(), projectThemes()].filter((root): root is string => root !== undefined),
-    ),
-  ];
+  const nextRoots = Array.dedupe(
+    [globalRoot(), projectThemes()].filter((root): root is string => root !== undefined),
+  );
   if (isDeepStrictEqual(nextRoots, watchedRoots)) return;
   for (const watcher of watchers) void watcher.close();
   watchers = [];

@@ -7,7 +7,7 @@ import {
   imageAt,
 } from "@pupitre/markdown";
 import { cn } from "@pupitre/ui";
-import { Option } from "effect";
+import { Number as EffectNumber, Option } from "effect";
 import { applyImageWidth } from "./image-geometry";
 import { relabelOnLocaleChange } from "#widgets/relabel-on-locale";
 
@@ -82,7 +82,7 @@ export function resizeHandle(
 
     const dragged = (move: PointerEvent) => {
       const grown = Math.round(startWidth + (move.clientX - start) * step);
-      width = Math.min(Math.max(grown, MIN_IMAGE_WIDTH), limit);
+      width = EffectNumber.clamp(grown, { minimum: MIN_IMAGE_WIDTH, maximum: limit });
       applyImageWidth(image, width);
       // The line changed height with the picture, which the editor has to measure again
       view.requestMeasure();
@@ -121,10 +121,10 @@ export function resizeHandle(
     const current = Math.round(image.getBoundingClientRect().width);
     const rtl = getComputedStyle(image).direction === "rtl";
     const grows = (event.key === "ArrowRight") !== rtl;
-    const next = Math.min(
-      Math.max(current + (grows ? KEYBOARD_STEP : -KEYBOARD_STEP), MIN_IMAGE_WIDTH),
-      limit,
-    );
+    const next = EffectNumber.clamp(current + (grows ? KEYBOARD_STEP : -KEYBOARD_STEP), {
+      minimum: MIN_IMAGE_WIDTH,
+      maximum: limit,
+    });
     if (next === current) return;
     applyImageWidth(image, next);
     view.requestMeasure();

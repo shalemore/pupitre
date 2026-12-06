@@ -28,7 +28,7 @@ const COMMENT_OR_ASSET_URL = /\/\*[\s\S]*?\*\/|url\(\s*(['"]?)([^'")]+)\1\s*\)/g
 /** Replaces relative `url()`s outside comments with data URLs, so the stylesheet travels without its folder. */
 export function inlineAssets(css: string, dir: string): string {
   const cache = new Map<string, string | undefined>();
-  return css.replace(
+  return css.replaceAll(
     COMMENT_OR_ASSET_URL,
     (match, _quote: string | undefined, value: string | undefined) => {
       if (value === undefined) return match;

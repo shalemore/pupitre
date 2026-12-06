@@ -3,7 +3,7 @@ import type { ChangeSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { columnCount, editCell, imageIn, insertRow, type TableModel } from "@pupitre/markdown";
 import { Dynamic } from "@solidjs/web";
-import { Option } from "effect";
+import { Number as EffectNumber, Option } from "effect";
 import { type Accessor, type Component, createMemo, Repeat, Show } from "solid-js";
 import { InlineContent } from "./inline-view";
 import { type CellPosition, TableCellImage } from "./table-cell";
@@ -61,7 +61,10 @@ export const TableView: Component<TableViewProps> = (props) => {
   const moveTo = (row: number, column: number) => {
     if (row < 0) return leave("before");
     if (row >= rows()) return leave("after");
-    props.setActive({ row, column: Math.min(Math.max(column, 0), columns() - 1) });
+    props.setActive({
+      row,
+      column: EffectNumber.clamp(column, { minimum: 0, maximum: columns() - 1 }),
+    });
   };
 
   const keyDown = (event: KeyboardEvent, input: HTMLInputElement, row: number, column: number) => {
@@ -128,9 +131,8 @@ export const TableView: Component<TableViewProps> = (props) => {
       }
       case "Escape":
         handled();
-        return leave("after");
-      default:
-        return;
+        leave("after");
+        break;
     }
   };
 

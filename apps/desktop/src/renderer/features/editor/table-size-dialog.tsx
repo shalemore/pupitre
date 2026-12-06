@@ -1,5 +1,6 @@
 import { t } from "@pupitre/i18n/solid";
 import { Button, Input, Sheet } from "@pupitre/ui";
+import { Number as EffectNumber } from "effect";
 import { createSignal, onSettled, type Component } from "solid-js";
 
 /** The rows count the header, so three rows are a header row and two body rows. */
@@ -16,7 +17,7 @@ interface Size {
 function sizeOf(text: string, size: Size): number {
   const value = Number.parseInt(text, 10);
   if (Number.isNaN(value)) return size.initial;
-  return Math.min(Math.max(value, size.min), size.max);
+  return EffectNumber.clamp(value, { minimum: size.min, maximum: size.max });
 }
 
 /** A count the table is written with, and its name beside it. */

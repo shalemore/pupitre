@@ -192,7 +192,7 @@ function enclosingUnderline(
     enter: (node) => {
       if (node.name !== "HTMLTag") return;
       const tag = Option.getOrNull(htmlTag(state.sliceDoc(node.from, node.to)));
-      if (tag === null || tag.name !== "u") return;
+      if (tag?.name !== "u") return;
       if (!tag.closing) {
         open.push(node.node);
         return;
@@ -613,7 +613,10 @@ export const insertParagraphBreak: Command = (view) => {
 function toKeyName(accelerator: string): string {
   return accelerator
     .split("+")
-    .map((part) => (part === "CmdOrCtrl" ? "Mod" : part.length === 1 ? part.toLowerCase() : part))
+    .map((part) => {
+      if (part === "CmdOrCtrl") return "Mod";
+      return part.length === 1 ? part.toLowerCase() : part;
+    })
     .join("-");
 }
 
