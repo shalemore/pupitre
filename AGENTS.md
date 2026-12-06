@@ -37,80 +37,6 @@ the app is covered. `bench` and `test:perf` report numbers that belong to the ma
 run them for a change that could move them, not on every pull request. `test:perf` wraps itself in
 `offstage-windows`, so its windows stay off the screen on Windows.
 
-## Effect
-
-`effect` is the workspace's standard library: `Option`, `Result`, `Schema`, `Match` and the
-collection modules replace the helpers this project used to write by hand. Import the modules you
-use (`import { Option, Result, Schema } from "effect"`); reach for plain TypeScript where nothing
-is gained. Pure mapping, formatting and names stay ordinary functions.
-
-- **Lookups answer with `Option`.** A function that may find nothing — `findX`, `getX`, `parseX`,
-  `detectX`, `firstX` — returns `Option<A>`, never `A | undefined`. Build with `Option.some` /
-  `Option.none()` / `Option.fromNullishOr`, transform with `Option.map` / `Option.flatMap` /
-  `Option.filter` / `Option.match`, combine with `Option.firstSomeOf` / `Option.all`, and test
-  with `Option.isSome` / `Option.isNone`. In JSX use `Option.isSome(value) ? <X /> : null`, or
-  `Option.toArray(value)` for a list. Unwrap once, at the edge, with `Option.getOrElse` /
-  `Option.getOrUndefined` / `Option.getOrNull`.
-- `Option` is the only way to keep "absent" apart from "present and empty" when `A` itself can be
-  `null` or `undefined`; anywhere else, it is still what says "this lookup can fail" at the call
-  site, where `| undefined` says nothing.
-- Use the provided tests before composing your own: `Option.contains`, `Option.exists`,
-  `Option.filter`, `Option.getOrElse(option, () => false)` becomes `Option.exists` rather than a
-  comparison.
-- **`Result<A, E>` when a synchronous step can fail.** Parse external input with
-  `Schema.decodeUnknownResult` / `Schema.decodeUnknownOption` instead of `try { … } catch`. A pure
-  computation that can fail returns `Result`; the caller decides whether a failure is an error, a
-  default or a message. Do not use `Result` as an error channel inside async orchestration: there,
-  a rejection or a thrown error is the channel, and `Result` appears only when the outcome is data.
-- **`Match` for unions.** A discriminated union is consumed with
-  `Match.value(x).pipe(Match.discriminator("kind")("a", …), …, Match.exhaustive)`; a plain literal
-  union (`stage`, `mode`) uses `Match.when` / `Match.whenOr`. A new member then fails the build
-  instead of falling through a `switch` default. `switch` is still right for a plain string or a
-  two-case branch that reads better; it must be exhaustive when the subject is a union.
-- **Effect's collections before your own.** `Array.findFirst` / `findLast` / `getSomes` /
-  `dedupeWith` / `groupBy` / `sort` with `Order`, `Record.get` / `Record.getSomes`,
-  `String.isNonEmpty`, `Number.clamp` / `Number.round` / `Number.between`, `Predicate`,
-  `Equivalence`, `HashMap` / `HashSet` (and their `Mutable*` form), `Duration`, `Data.taggedEnum`
-  for tagged unions, `Redacted` for secrets. Note that importing `Array` from `effect` shadows the
-  global: use `Array.fromIterable`, `Array.makeBy` and `Array.isArray` (itself a type predicate).
-- **Schema for validation.** New and migrated validation uses `Schema`: `Schema.Struct`,
-  `Schema.Literals`, `Schema.Union`, `Schema.optional`, `Schema.optionalKey`. Decode at the
-  boundary with `Schema.decodeUnknownSync` (a bad value throws) or `Schema.decodeUnknownResult`
-  (a bad value is data); infer the type with `typeof schema.Type`. Encode before writing to disk
-  when the encoded shape differs. There is no second validation library: `schema.json` files that
-  describe a format to its authors stay JSON Schema, and the loader states the same shape in
-  `Schema`.
-- The whole `Effect` runtime (`Effect.gen`, `Layer`, `ManagedRuntime`, `Fiber`, `PubSub`,
-  `Schedule`) is not part of the renderer. In the main process it is allowed where orchestration
-  genuinely has concurrency, retry or cancel semantics; a `Semaphore` or a `Ref` beats a promise
-  queue or a mutable module variable, and one `runPromise` boundary per entry point is enough.
-  Anything simpler — sequential file IO, a single await — stays plain async.
-- Keep the awkward shapes that `Effect` does not improve: `undefined` for an optional serialized
-  field, an event callback's argument, a `src` / `url` prop, a value that is only ever used as a
-  `??` fallback. Converting those to `Option` costs the reader more than it gives.
-
-## Finding and changing code
-
-- **Search, do not read everything.** `rg -n` for a symbol and its call sites answers most
-  questions faster than a full read. Read a file whole when its structure is the question — an
-  ordering, a state machine, a large component — not to find one occurrence.
-- **Batch rewrites go through `scripts/codemod.ts`.** A change that touches the same shape in
-  many files is written once as a `ts-morph` transformation, run with `pnpm run codemod`, and
-  reviewed as one diff. Hand-editing twenty files, or rewriting them with `sed`, is how a codebase
-  drifts; the script keeps the change honest and repeatable. Delete a rewrite once it has landed.
-- **A rule that lint can state belongs in lint.** The structural ones live in `scripts/ast-grep/rules`
-  (`sgconfig.yml` points at them) and run inside `pnpm run lint`; a check that needs a whole-program
-  view — the layers, the CSS layers, the bundle, the cycles — lives in `apps/desktop/scripts/`.
-- **`pnpm run audit:patterns` is a text tally, not a verdict.** It counts the shapes above
-  (`?? ""`, `Record<string, …>`, `x !== undefined && x.y`, `try {`). Confirm with a type before
-  acting on a hit: `x !== undefined && isRecord(x)` is a narrowing, not a missed `?.`.
-- **Check call sites before narrowing a signature.** `rg` for the name, read the call context, and
-  change the callers in the same commit. A signature narrowed halfway leaves the next reader
-  guessing.
-- **Run the cheap checks while working.** `pnpm run typecheck` and `pnpm run lint` catch almost
-  everything in seconds; `pnpm run audit` and a `build` belong at the end of a change, not after
-  every edit.
-
 ## Tests
 
 - Unit tests sit next to what they test (`*.test.ts`). `vitest.config.ts` runs the main process and
@@ -305,38 +231,6 @@ than waiting for a review to notice it.
 
 ## Code Style
 
-Write code a person can read and navigate in an IDE. Do not trade readability for shortcuts that
-only make code generation easier.
-
-- **Style with Tailwind CSS v4.** Write component classes directly on elements (with `cn()` from
-  `@pupitre/ui` when merging classes) and define multi-variant recipes locally with `cva` from
-  `class-variance-authority`. Semantic classes the app's stylesheets define (`md-*`, `pressable`,
-  `floating-panel`) stay class names.
-- **Prefer declarative UI.** Build DOM with JSX components rather than `document.createElement`
-  chains or HTML strings, except inside third-party extension points that require raw DOM.
-- **Avoid indirection that hides intent:** no generic factories, registries or config-driven
-  renderers for something that is used once, no stringly-typed dispatch where a typed function
-  call works, no deeply nested ternaries for branching UI.
-- **Write prose, not puzzles.** A function reads top to bottom in the order the work happens: name
-  each step for what it does in the domain (`isEntryFresh`, `applyFavorite`, `settleLoaded`) and
-  call it, rather than stacking conditions inside callbacks. When a branch needs two or more
-  conditions, a comment or a name should say why they hold together. Names say what the value is
-  (`output`, `job`, `snapshot`, `pendingSave`), never `item`, `value`, `data`, `res` or `temp`;
-  loop indices are the one exception. If you cannot name it, the function is doing two things.
-- **A boolean is not a state.** Mutually exclusive states are one discriminated union
-  (`{ status: "ready"; … } | { status: "pending"; … }`), not a set of loose flags and nullable
-  fields that can disagree. Read it with `Match` (see Effect), so a new member fails the build.
-- **Say which condition you mean.** No `Boolean(value)`, no `!!value`, no `.filter(Boolean)`, no
-  mixing a value and a boolean in one return: compare explicitly (`value !== undefined`,
-  `text.length > 0`). The same goes for a fallback used twice — put it in a constant.
-- **Do not reinvent the wheel.** Before writing a utility, check (in order) the platform
-  (Electron, DOM, `Intl`, CSS), the existing dependencies, and then mature, maintained libraries.
-  Write custom code only when nothing fits, and explain the trade-off in the commit message.
-- **Keep it simple (KISS) and do not repeat yourself (DRY).** Extract shared pure functions and
-  components once there is a second real use; do not abstract for hypothetical ones.
-- **Minimise side effects.** Derive values with plain functions or `createMemo` instead of
-  syncing state with `createEffect`. Use effects only to talk to the outside world (DOM APIs,
-  IPC, timers) and always clean up listeners.
 - **Solid 2 & `@ui-sdk/solid`.** The app uses Solid 2.0's strict reactivity model and
   `@ui-sdk/solid`. Read [docs/solid-2.md](docs/solid-2.md) before touching reactive primitives,
   UI primitives or Solid-backed CodeMirror widgets.
@@ -347,53 +241,6 @@ only make code generation easier.
   `ListItem`, `SegmentedControl`, `Callout`, `Kbd`, `ScrollView`, …) before styling a raw
   element, and keep one closed border per surface: controls inside a bordered panel use fills.
 
-## TypeScript
-
-- The project extends `@tsconfig/strictest`. Do not weaken it.
-- Never use type assertions (`as`) or non-null assertions (`!`) to silence an error. Narrow with
-  `typeof`, `in`, discriminated unions or a type predicate instead. A minimal assertion is only
-  acceptable when the structure guarantees the type but TypeScript cannot express it; never use
-  double assertions.
-- Treat external data (files, IPC payloads from other processes, user settings, network) as
-  `unknown` and validate it with an Effect `Schema` or a type guard.
-- Use `import type` for type-only imports and inline `type` for mixed imports.
-- **Derive, do not restate.** A type that a library, a schema or another type already describes
-  comes from it: `typeof Schema.Type`, `ComponentProps<"button">`, `Pick`, `ReturnType`, a query
-  result's element type. Do not redeclare its fields, and do not widen a precise literal union
-  into `string` or `Record<string, …>`: keep the union so a rename fails the build.
-- **One source of truth.** A domain object's metadata (icon, label, route, emphasis) lives on the
-  record that creates it or in the one registry that owns it; a second table keyed by the same
-  names is a bug waiting for one side to change. When a lookup by key is unavoidable, derive the
-  key type from the source type.
-- **Narrow at the boundary, then stay narrow.** A function that takes `| undefined` cleans it up
-  once, at its top, and what flows inward has a settled shape. Do not pass `| undefined` down
-  through three helpers because the outermost caller might have it, and do not re-check a
-  narrowing the caller already made.
-- **Compare with the value you have.** Modern platform APIs are already there: `toSorted` /
-  `toReversed` / `toSpliced` / `at` / `findLast`, `Map.groupBy` / `Object.groupBy`,
-  `replaceAll`, `Object.hasOwn`, `structuredClone`, `Promise.withResolvers`,
-  `AbortSignal.timeout` / `AbortSignal.any`, `crypto.randomUUID`, `URL` / `URLSearchParams`,
-  `Intl.*`, `Temporal` (keep `Date` for external timestamps). Hand-rolling one of these is a
-  finding, not a preference.
-- **No `?.` / `??` chains over domain data.** Model "may be absent" once — with an `Option`, a
-  discriminated union or a default — instead of threading `undefined` through every layer. A
-  `??` is right where the value is already optional by nature: a serialized field, a `<img>`
-  `src`, a default argument.
-
-## Naming and Files
-
-- File and folder names use `kebab-case` (`find-bar.tsx`, `settings-store.ts`). Components are
-  `PascalCase`, hooks/primitives are `useXxx`/`createXxx`, constants are `UPPER_SNAKE_CASE`.
-- Organise the renderer by feature: `features/<feature>` holds the components, state and helpers
-  that only that feature uses. Generic UI primitives live in `packages/ui`, cross-feature
-  helpers in `lib`. Do not create folders just to group a single file.
-- Import internal modules directly. Barrel files (`index.ts`) are only for deliberate public
-  boundaries such as `components/ui`.
-- Imports are ordered by oxfmt's `sortImports`, which `pnpm run lint` checks and `pnpm run fix`
-  applies: `node:` builtins, packages, `@shared/*`, `@/*`, then relative paths, alphabetically
-  inside each group. Imports for their side effects come first, in the order they run.
-- Remove dead code instead of leaving it around "for later".
-
 ## Comments and Language
 
 - User-facing text never appears as a literal in components. Add it to every dictionary in
@@ -402,11 +249,6 @@ only make code generation easier.
   script, whatever grammar does around it. How a dictionary is written, which sources settle a
   term and what not to invent follow the `agentic-localization` skill (`shalemore/skills`).
 - The project uses English for code, comments, documentation and commit messages.
-- Comments explain _why_ the code is the way it is (constraints, platform quirks, non-obvious
-  decisions). Do not write changelog-style comments such as "added X" or "changed Y to Z";
-  that belongs in commit messages.
-- Commits follow Conventional Commits and are atomic: one logical change per commit. Never
-  rewrite commits that have already been pushed.
 
 ## Window Chrome
 

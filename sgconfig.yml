@@ -1,3 +1,0 @@
-# Project-specific structure rules. `pnpm run lint` runs `ast-grep scan` over them.
-ruleDirs:
-  - scripts/ast-grep/rules
