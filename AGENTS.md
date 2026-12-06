@@ -469,4 +469,4 @@ only make code generation easier.
   `global:<folder>` or `project:<folder>`, so folders with the same name stay apart; its relative
   `url()`s are inlined before the CSS reaches the renderer.
 - How to write or change a theme, and what its CSS may touch, is the `theming-pupitre` skill
-  (`agents/skills/theming-pupitre/SKILL.md`); `.claude/skills` only points Claude at it.
+  (`agents/skills/theming-pupitre/SKILL.md`).
