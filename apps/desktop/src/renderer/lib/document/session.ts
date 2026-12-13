@@ -80,7 +80,9 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   const hasDirtyTabs = () => tabs().some(isTabDirty);
 
   const patchTab = (id: number, patch: Partial<Tab>) =>
-    setTabs(tabs().map((tab) => (tab.id === id ? Object.assign({}, tab, patch) : tab)));
+    setTabs((current) =>
+      current.map((tab) => (tab.id === id ? Object.assign({}, tab, patch) : tab)),
+    );
 
   /**
    * Copies the text of the tab on show out of the editor, before another tab hides it. Reading a
@@ -131,8 +133,8 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   ) => {
     rememberActiveText();
     const id = nextTabId++;
-    setTabs([
-      ...tabs(),
+    setTabs((current) => [
+      ...current,
       {
         id,
         doc: { ...doc, id: nextDocumentId++ },
@@ -166,18 +168,20 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
       setActiveTabId(open.value.id);
       return;
     }
-    if (!(await makeRoom())) return;
-    addTab({ ...opened, isSample: false }, opened.content, {
-      savedMarkdown: opened.content,
-      diskContent: opened.content,
-    });
+    await openInRoom(() =>
+      addTab({ ...opened, isSample: false }, opened.content, {
+        savedMarkdown: opened.content,
+        diskContent: opened.content,
+      }),
+    );
   };
 
   /** Shows a picture where an editor would sit; its bytes are never read. */
   const showImage = async (path: string) => {
     const location = await desktop.invoke("document:locate", path);
-    if (!(await makeRoom())) return;
-    addTab({ ...location, lineEnding: "lf", encoding: "utf-8", isSample: false }, "");
+    await openInRoom(() =>
+      addTab({ ...location, lineEnding: "lf", encoding: "utf-8", isSample: false }, ""),
+    );
   };
 
   /** Replaces the text of a tab with what a file now holds; the editor is rebuilt when it shows that tab. */
@@ -374,11 +378,10 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   const needsTextCaptured = (tab: Tab, smallFile: boolean) =>
     tab.id === activeTabId() && (tab.doc.path === undefined || smallFile);
 
-  /** Closes one tab, asking first about its unsaved changes; the next one takes its place and the last leaves the welcome screen. */
-  const closeTab = async (id: number) => {
-    const index = tabs().findIndex((tab) => tab.id === id);
+  /** Prompts for unsaved changes on one tab without removing it yet; false when the user cancels. */
+  const prepareCloseTab = async (id: number): Promise<boolean> => {
     const tab = Option.getOrUndefined(findTab(id));
-    if (tab === undefined) return;
+    if (tab === undefined) return true;
     // A text that exists nowhere else has to be captured before the editor stops showing it; a
     // file-backed tab is saved from the editor or read again when it reopens. A small file is
     // compared here as well, so an undo back to its saved version does not ask about changes.
@@ -388,9 +391,14 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
     if (needsTextCaptured(tab, smallFile)) rememberActiveText();
     // Copying the text may have shown an undo back to the saved version, so ask about the tab as it is now
     const current = Option.getOrUndefined(findTab(id));
-    if (current === undefined) return;
+    if (current === undefined) return true;
     // A close the user cancelled leaves no tab behind to bring back
-    if (!(await confirmCloseTab(current))) return;
+    return confirmCloseTab(current);
+  };
+
+  /** Removes a tab that has already been confirmed for closing. */
+  const finalizeCloseTab = (id: number): void => {
+    const index = tabs().findIndex((tab) => tab.id === id);
     // The prompt may have saved the tab under a path it did not have before, which replaces the tab
     // it was asked about: what comes back is the one the signal holds now, file and all
     const closedTab = Option.getOrUndefined(findTab(id));
@@ -399,33 +407,56 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
     // else keeps its pictures too, or the links a later save writes would point at revoked URLs
     if (closedTab.doc.path !== undefined) closedTab.pendingImages.dispose();
     rememberClosedTab(closedTab);
-    const closed = tabs().filter((candidate) => candidate.id !== id);
-    setTabs(closed);
+    setTabs((current) => current.filter((candidate) => candidate.id !== id));
     if (activeTabId() === id) {
+      const remaining = tabs().filter((candidate) => candidate.id !== id);
       // The tab that took its place, or the one before when it was the last
-      setActiveTabId(closed[Math.min(index, closed.length - 1)]?.id);
+      setActiveTabId(remaining[Math.min(index, remaining.length - 1)]?.id);
     }
   };
 
+  /** Closes one tab, asking first about its unsaved changes; the next one takes its place and the last leaves the welcome screen. */
+  const closeTab = async (id: number) => {
+    if (!(await prepareCloseTab(id))) return;
+    finalizeCloseTab(id);
+  };
+
   /** Closes every tab but `keep`, asking about unsaved changes; false when the user keeps one. */
-  const closeTabsExcept = (keep: number | undefined): Promise<boolean> =>
-    // Closing shows a dialog for every document with unsaved changes, so they follow one another
-    tabs()
+  const closeTabsExcept = async (keep: number | undefined): Promise<boolean> => {
+    const ids = tabs()
       .filter((tab) => tab.id !== keep)
-      .map((tab) => tab.id)
-      .reduce<Promise<boolean>>(async (previous, id) => {
-        if (!(await previous)) return false;
-        const open = tabs().length;
-        await closeTab(id);
-        return tabs().length < open;
-      }, Promise.resolve(true));
+      .map((tab) => tab.id);
+    for (const id of ids) {
+      if (!(await prepareCloseTab(id))) return false;
+      finalizeCloseTab(id);
+    }
+    return true;
+  };
 
   /**
-   * With tabs off, the open documents give way to the one about to be shown. Closing asks about
-   * unsaved changes, and a cancel keeps both the document and the request to open another.
+   * With tabs off, asks about unsaved changes on the open documents and then swaps them out in the
+   * same synchronous tick as `open`, so `activeDocument` and `folderRoot` never drop to `undefined`
+   * between documents (which would unmount and reload the sidebar folder tree).
    */
-  const makeRoom = (): Promise<boolean> =>
-    settings().tabs ? Promise.resolve(true) : closeTabsExcept(undefined);
+  const openInRoom = async (open: () => void): Promise<boolean> => {
+    if (settings().tabs) {
+      open();
+      return true;
+    }
+    const previous = tabs().map((tab) => ({ id: tab.id, discarded: tab.discarded }));
+    for (const item of previous) {
+      if (!(await prepareCloseTab(item.id))) {
+        // Restore discarded flags set on earlier tabs in this batch so open tabs keep saving drafts
+        for (const prior of previous) {
+          if (!prior.discarded) patchTab(prior.id, { discarded: false });
+        }
+        return false;
+      }
+    }
+    for (const item of previous) finalizeCloseTab(item.id);
+    open();
+    return true;
+  };
 
   const activateTab = (id: number) => {
     if (id === activeTabId()) return;
@@ -437,21 +468,22 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
 
   /** Reopens a tab that had no file, bringing its text and pictures back as unsaved work. */
   const reopenInMemory = async (text: InMemoryTab) => {
-    if (!(await makeRoom())) return;
-    // A discarded close comes back as unsaved work rather than as a file, and the pictures it links
-    // come with it, so a save of it writes the images it shows
-    addTab(
-      {
-        path: undefined,
-        folder: text.folder,
-        baseUrl: text.baseUrl,
-        lineEnding: text.lineEnding,
-        encoding: text.encoding,
-        isSample: text.isSample,
-      },
-      text.markdown,
-      { savedMarkdown: text.savedMarkdown, diskContent: "" },
-      text.pendingImages,
+    await openInRoom(() =>
+      // A discarded close comes back as unsaved work rather than as a file, and the pictures it links
+      // come with it, so a save of it writes the images it shows
+      addTab(
+        {
+          path: undefined,
+          folder: text.folder,
+          baseUrl: text.baseUrl,
+          lineEnding: text.lineEnding,
+          encoding: text.encoding,
+          isSample: text.isSample,
+        },
+        text.markdown,
+        { savedMarkdown: text.savedMarkdown, diskContent: "" },
+        text.pendingImages,
+      ),
     );
   };
 
@@ -487,7 +519,7 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
   const previousTab = () => cycleTab(-1);
 
   const newDocument = async () => {
-    if (await makeRoom()) addTab(inMemoryDocument(false), "");
+    await openInRoom(() => addTab(inMemoryDocument(false), ""));
   };
 
   const open = async () => {
@@ -534,8 +566,7 @@ export function createDocumentSession(getEditor: () => DocumentEditorWithImages 
       setActiveTabId(opened.value.id);
       return;
     }
-    if (!(await makeRoom())) return;
-    addTab(inMemoryDocument(true), markdown);
+    await openInRoom(() => addTab(inMemoryDocument(true), markdown));
   };
 
   /**
