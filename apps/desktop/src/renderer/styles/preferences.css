@@ -2,22 +2,60 @@
  * User preferences: the settings that outrank the theme. They sit above `document-theme` so that
  * a badly written theme cannot make a setting stop working (see the layer order in app.css).
  */
+/*
+ * Registered as lengths so `content` can animate both sidebar widths on one clock: SidebarSlot
+ * reads them for its own width while `.cm-scroller` uses their difference to keep the reading
+ * column anchored to the window center.
+ */
+@property --sidebar-start-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --sidebar-end-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 @layer preferences {
+  .cm-scroller {
+    /* Room on both sides of the text; this is app layout and not left to themes */
+    --doc-padding-inline: 4.5rem;
+    /*
+     * Keep the reading column anchored to the window center while sidebars are asymmetric,
+     * clamping within the card's free space so narrow viewports never clip or squeeze the text.
+     */
+    --doc-free-space: max(0px, 100cqi - var(--pref-content-width) - 2 * var(--doc-padding-inline));
+    --doc-start-margin: clamp(
+      0px,
+      (var(--doc-free-space) - var(--sidebar-start-width) + var(--sidebar-end-width)) / 2,
+      var(--doc-free-space)
+    );
+  }
+
+  .cm-scroller:has(.md-document[data-document-kind="code"]) {
+    --doc-start-margin: 0px;
+  }
+
   .md-document {
     box-sizing: content-box;
     max-width: var(--pref-content-width);
     /*
-     * The document is centered by the two auto margins, its own and the one the fold gutter takes
-     * on the other side (editor.css): together they split the free room, which puts the document in
-     * the middle and the fold markers right at its edge.
+     * The document is centered by the start margin on the fold gutter (editor.css) and the auto
+     * end margin here, which puts the fold markers right at the text's edge.
      */
     margin-inline: 0 auto;
-    /* Room on both sides of the text; this is app layout and not left to themes */
-    padding-inline: 4.5rem;
+    padding-inline: var(--doc-padding-inline);
     /* Without a chosen font, fall back to the theme's own font */
     font-family: var(--pref-font-family, revert-layer);
     font-size: var(--pref-font-size);
     line-height: var(--pref-line-height);
+  }
+
+  .cm-scroller:not(:has(.cm-gutters)) > .md-document {
+    margin-inline-start: var(--doc-start-margin, auto);
   }
 
   :is(.md-code, .md-code-block, .md-front-matter, .md-html) {

@@ -11,7 +11,7 @@ import type { SidebarControl } from "./sidebar-control";
 export type SidebarMode = "outline" | "folder";
 
 /** The strip left at the edge of a classic window while a sidebar is collapsed. */
-const RAIL_WIDTH = 24;
+export const SIDEBAR_RAIL_WIDTH = 24;
 
 /** What a collapsed classic sidebar leaves at the window edge, so it can be opened again. */
 export interface SidebarRail {
@@ -36,11 +36,9 @@ interface SidebarSlotProps {
 }
 
 /**
- * Where a sidebar sits next to the document. Collapsing animates the width and the document
- * takes the freed room; inert keeps a hidden sidebar out of the tab order. A classic window
- * leaves a rail at the edge so a collapsed sidebar can be opened again. The edge towards the
- * document is a handle that resizes the sidebar by dragging or with the arrow keys; double-click
- * restores the initial width.
+ * Where a sidebar sits next to the document. Its outer width is driven by the inherited
+ * `--sidebar-*-width` property on the window content row (animated there in lockstep with the
+ * document's optical centering); `data-resizing` pauses that transition while dragging.
  */
 export const SidebarSlot: Component<SidebarSlotProps> = (props) => {
   const [dragging, setDragging] = createSignal(false);
@@ -57,28 +55,20 @@ export const SidebarSlot: Component<SidebarSlotProps> = (props) => {
   const fromEdge = (clientX: number) =>
     props.side === "start" ? distanceFromStart(clientX) : distanceFromEnd(clientX);
 
-  const containerWidth = () => {
-    if (props.shown) return `${shownWidth()}px`;
-    return folded() ? `${RAIL_WIDTH}px` : "0px";
-  };
-
   return (
     <div
       // The resize handle belongs to the sidebar as far as the immersive window's hover goes
       data-sidebar={props.side}
+      data-resizing={dragging() ? "" : undefined}
       style={{
-        width: containerWidth(),
+        width: props.side === "start" ? "var(--sidebar-start-width)" : "var(--sidebar-end-width)",
       }}
-      class={cn(
-        "relative shrink-0 overflow-hidden print:hidden",
-        // Following the pointer while dragging must not lag behind an animation
-        !dragging() && "transition-[width] duration-sheet ease-out-expo",
-      )}
+      class="relative shrink-0 overflow-hidden print:hidden"
     >
       <div class="h-full" inert={!props.shown} style={{ width: `${shownWidth()}px` }}>
         {props.children}
       </div>
-      <Show when={!props.shown ? props.rail : undefined}>
+      <Show when={folded() ? props.rail : undefined}>
         {(rail) => (
           <div
             class={cn(

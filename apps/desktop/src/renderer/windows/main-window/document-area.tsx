@@ -21,7 +21,7 @@ export const isImagePath = (path: string | undefined) =>
 
 /** The document stands on a card of its own in an immersive window, and lies flat on a classic one. */
 const card = cva(
-  "flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible",
+  "@container flex min-w-0 flex-1 flex-col overflow-hidden print:@container-normal print:block print:overflow-visible",
   {
     variants: {
       immersive: {

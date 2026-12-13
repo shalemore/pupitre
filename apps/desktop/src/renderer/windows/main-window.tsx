@@ -28,7 +28,7 @@ import type { MarkdownEditorHandle } from "@/features/editor/markdown-editor";
 import type { MatchStats, SearchOptions } from "@/features/editor/search";
 import { FolderTree } from "@/features/sidebar/folder-tree";
 import { OutlineList } from "@/features/sidebar/outline-list";
-import type { SidebarMode, SidebarRail } from "@/features/sidebar/sidebar";
+import { SIDEBAR_RAIL_WIDTH, type SidebarMode, type SidebarRail } from "@/features/sidebar/sidebar";
 import { createSidebarControl } from "@/features/sidebar/sidebar-control";
 import { createDocumentSession } from "@/lib/document/session";
 import { isolateFileName } from "@/lib/file";
@@ -51,21 +51,25 @@ import { WordCount } from "./main-window/word-count";
 import { barDivider, windowFrame } from "./window-chrome";
 
 /**
- * The row the card and the sidebars stand in. An immersive window keeps an even gap to its edges,
- * and in a split layout the end sidebar reaches the window edge.
+ * The row the card and the sidebars stand in. Animating `--sidebar-*-width` here keeps both
+ * sidebar widths and the document's optical centering (preferences.css) locked to one clock;
+ * `has-[[data-resizing]]:transition-none` disables it while a resize handle is dragged.
  */
-const content = cva("flex min-h-0 flex-1 overflow-hidden print:block print:overflow-visible", {
-  variants: {
-    immersive: {
-      true: "gap-(--pref-immersive-gap) py-(--pref-immersive-gap) ps-0 print:p-0",
+const content = cva(
+  "flex min-h-0 flex-1 overflow-hidden transition-[--sidebar-start-width,--sidebar-end-width] duration-sheet ease-out-expo has-[[data-resizing]]:transition-none print:block print:overflow-visible",
+  {
+    variants: {
+      immersive: {
+        true: "gap-(--pref-immersive-gap) py-(--pref-immersive-gap) ps-0 print:p-0",
+      },
+      split: { true: "", false: "" },
     },
-    split: { true: "", false: "" },
+    compoundVariants: [
+      { immersive: true, split: true, class: "pe-0" },
+      { immersive: true, split: false, class: "pe-(--pref-immersive-gap)" },
+    ],
   },
-  compoundVariants: [
-    { immersive: true, split: true, class: "pe-0" },
-    { immersive: true, split: false, class: "pe-(--pref-immersive-gap)" },
-  ],
-});
+);
 
 const EMPTY_SEARCH: SearchOptions = {
   search: "",
@@ -276,6 +280,22 @@ export const MainWindow: Component = () => {
     endRoom: () => (endSidebarWanted() ? endWidth() : 0),
   });
   const [contentArea, setContentArea] = createSignal<HTMLDivElement>();
+
+  // Single source of truth for sidebar widths: passed as animated CSS variables on `content` so
+  // both SidebarSlot widths and the reading column's optical centering stay frame-locked.
+  const slotWidth = (
+    shown: boolean,
+    width: number,
+    maxWidth: number,
+    rail: SidebarRail | undefined,
+  ): number => {
+    if (shown) return Math.min(width, maxWidth);
+    return rail !== undefined ? SIDEBAR_RAIL_WIDTH : 0;
+  };
+  const startSlotWidth = () =>
+    slotWidth(chrome.sidebarVisible(), startWidth(), startMaxWidth(), startRail());
+  const endSlotWidth = () =>
+    split() ? slotWidth(chrome.endSidebarVisible(), endWidth(), endMaxWidth(), endRail()) : 0;
   // A menu pick is an interaction with the chrome; it stays unfolded until the pointer moves again,
   // rather than folding under the pointer that is still where the picked entry was
   const handleMenuOpenChange = (open: boolean) => {
@@ -723,6 +743,10 @@ export const MainWindow: Component = () => {
         ref={(element) => setContentArea(element)}
         onKeyDown={(event) => {
           if (!event.ctrlKey && !event.metaKey && !event.altKey) chrome.hide();
+        }}
+        style={{
+          "--sidebar-start-width": `${startSlotWidth()}px`,
+          "--sidebar-end-width": `${endSlotWidth()}px`,
         }}
         class={content({ immersive: isImmersive(), split: split() })}
       >

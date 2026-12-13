@@ -1182,7 +1182,7 @@
    * (see the preferences layer), which is how the markers stay at the edge of the text.
    */
   .cm-gutters {
-    margin-inline-start: auto;
+    margin-inline-start: var(--doc-start-margin, auto);
     margin-inline-end: -1.25rem;
     border: 0;
     background: none;
