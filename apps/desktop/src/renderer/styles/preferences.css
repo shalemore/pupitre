@@ -90,6 +90,11 @@
       max-width: none;
       padding: 0;
       padding-block: 0;
+      contain: none;
+    }
+
+    .cm-gutters {
+      contain: none;
     }
 
     /* A heading at the foot of a page stays with the text it introduces */

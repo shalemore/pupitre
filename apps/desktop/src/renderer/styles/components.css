@@ -95,26 +95,15 @@
 }
 
 /*
- * Scroll edge fade, set up by ScrollView when the Edge Fade setting is on: content dissolves into
- * the edges it can still scroll past. The setting only adds the .__SCROLL_FADE__ class; how it looks
- * is up to this rule, which a theme can replace. ScrollView sets data-overflow to the edges
- * with more content, and the edge lengths are registered so they transition when scrolling
- * reaches an end.
+ * Scroll edge fade, set up by ScrollView when the Edge Fade setting is on: lightweight gradient
+ * strips at the top and bottom of the port fade in via opacity when more content lies beyond an
+ * edge, avoiding a full-viewport `mask-image` on the scrolling container itself.
  */
-@property --scroll-fade-top {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-@property --scroll-fade-bottom {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 
 @layer components {
   .__FLOATING_PANEL__ {
+    -webkit-app-region: no-drag;
+    --scroll-fade-bg: var(--popover);
     border-radius: var(--radius-xl);
     background-color: var(--popover);
     box-shadow: var(--ui-shadow-popover);
@@ -169,36 +158,30 @@
   }
 
   .__SCROLL_FADE__ {
-    /*
-     * The edge fades along a curve rather than a straight ramp: opacity is read non-linearly, so a
-     * two-stop gradient leaves a visible edge where the fade begins.
-     */
-    mask-image: linear-gradient(
-      to bottom,
-      transparent,
-      rgb(0 0 0 / 5%) calc(var(--scroll-fade-top) * 0.15),
-      rgb(0 0 0 / 18%) calc(var(--scroll-fade-top) * 0.32),
-      rgb(0 0 0 / 38%) calc(var(--scroll-fade-top) * 0.5),
-      rgb(0 0 0 / 64%) calc(var(--scroll-fade-top) * 0.68),
-      rgb(0 0 0 / 88%) calc(var(--scroll-fade-top) * 0.85),
-      black var(--scroll-fade-top),
-      black calc(100% - var(--scroll-fade-bottom)),
-      rgb(0 0 0 / 88%) calc(100% - var(--scroll-fade-bottom) * 0.85),
-      rgb(0 0 0 / 64%) calc(100% - var(--scroll-fade-bottom) * 0.68),
-      rgb(0 0 0 / 38%) calc(100% - var(--scroll-fade-bottom) * 0.5),
-      rgb(0 0 0 / 18%) calc(100% - var(--scroll-fade-bottom) * 0.32),
-      rgb(0 0 0 / 5%) calc(100% - var(--scroll-fade-bottom) * 0.15),
-      transparent
-    );
-    transition-property: --scroll-fade-top, --scroll-fade-bottom;
-    transition-duration: var(--transition-duration-base);
-
-    &[data-overflow~="top"] {
-      --scroll-fade-top: 1.5rem;
+    & [data-slot="scroll-fade-top"],
+    & [data-slot="scroll-fade-bottom"] {
+      opacity: 0;
+      transition: opacity var(--transition-duration-base);
     }
 
-    &[data-overflow~="bottom"] {
-      --scroll-fade-bottom: 1.5rem;
+    & [data-slot="scroll-fade-top"] {
+      background: linear-gradient(
+        to bottom,
+        var(--scroll-fade-bg, var(--ui-surface-1)),
+        transparent
+      );
+    }
+
+    & [data-slot="scroll-fade-bottom"] {
+      background: linear-gradient(to top, var(--scroll-fade-bg, var(--ui-surface-1)), transparent);
+    }
+
+    &[data-overflow~="top"] [data-slot="scroll-fade-top"] {
+      opacity: 1;
+    }
+
+    &[data-overflow~="bottom"] [data-slot="scroll-fade-bottom"] {
+      opacity: 1;
     }
   }
 }

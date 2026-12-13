@@ -115,7 +115,11 @@ export function createImmersiveChrome(options: ChromeOptions) {
         start: fromStart < SIDE_EDGE || sidebar === "start",
         end: distanceFromEnd(event.clientX) < SIDE_EDGE || sidebar === "end",
       };
-      if (next.top && !near().top) setTopReached(true);
+      const current = near();
+      if (next.top === current.top && next.start === current.start && next.end === current.end) {
+        return;
+      }
+      if (next.top && !current.top) setTopReached(true);
       setNear(next);
     },
   };

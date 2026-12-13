@@ -111,6 +111,8 @@
     caret-color: var(--ui-brand);
     /* Chinese and Latin have no space character between them; the browser adds the quarter em */
     text-autospace: normal;
+    /* Isolate editor layout and style recalculations from the surrounding window chrome */
+    contain: layout style;
     /*
      * Room above the text and below it at the end of the page. Typewriter mode widens it to hold
      * the line it follows, which is layout of its own (app.css).
@@ -1188,6 +1190,7 @@
     background: none;
     color: inherit;
     pointer-events: none;
+    contain: layout style;
   }
 
   .cm-foldGutter .cm-gutterElement {

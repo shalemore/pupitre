@@ -27,9 +27,10 @@ function revealOnHover(): Extension {
   return ViewPlugin.fromClass(
     class {
       private frame: number | undefined;
+      private revealed: HTMLElement | undefined;
 
       constructor(private readonly view: EditorView) {
-        view.dom.addEventListener("pointermove", this.move);
+        view.dom.addEventListener("pointermove", this.move, { passive: true });
         view.dom.addEventListener("pointerleave", this.clear);
       }
 
@@ -45,18 +46,34 @@ function revealOnHover(): Extension {
       private readonly clear = () => {
         if (this.frame !== undefined) cancelAnimationFrame(this.frame);
         this.frame = undefined;
-        for (const element of this.markers()) element.removeAttribute("data-revealed");
+        this.revealed?.removeAttribute("data-revealed");
+        this.revealed = undefined;
       };
 
       private reveal(y: number) {
-        for (const element of this.markers()) {
+        let next: HTMLElement | undefined;
+        for (const element of this.view.dom.querySelectorAll<HTMLElement>(
+          ".cm-foldGutter .cm-gutterElement",
+        )) {
           const rect = element.getBoundingClientRect();
-          element.toggleAttribute("data-revealed", y >= rect.top && y < rect.bottom);
+          if (y >= rect.top && y < rect.bottom) {
+            next = element;
+            break;
+          }
         }
+        if (next === this.revealed) return;
+        this.revealed?.removeAttribute("data-revealed");
+        next?.setAttribute("data-revealed", "");
+        this.revealed = next;
       }
 
-      private markers(): readonly HTMLElement[] {
-        return [...this.view.dom.querySelectorAll<HTMLElement>(".cm-foldGutter .cm-gutterElement")];
+      update(update: { viewportChanged: boolean; geometryChanged: boolean }) {
+        if (
+          this.revealed !== undefined &&
+          (!this.revealed.isConnected || update.viewportChanged || update.geometryChanged)
+        ) {
+          this.clear();
+        }
       }
 
       destroy() {
