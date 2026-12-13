@@ -35,10 +35,6 @@
     );
   }
 
-  .cm-scroller:has(.md-document[data-document-kind="code"]) {
-    --doc-start-margin: 0px;
-  }
-
   .md-document {
     box-sizing: content-box;
     max-width: var(--pref-content-width);
@@ -63,11 +59,10 @@
   }
 
   /*
-   * A file that is not Markdown shows its text as it is written: code takes the code font and the
-   * whole width rather than the reading column, with no block, card or background of its own.
+   * A file that is not Markdown keeps the reading column so wide-screen overlay sidebars never
+   * cover its start edge, while switching to the code font with no Markdown card chrome.
    */
   .md-document[data-document-kind="code"] {
-    max-width: none;
     font-family: var(--pref-code-font, var(--font-mono));
   }
 

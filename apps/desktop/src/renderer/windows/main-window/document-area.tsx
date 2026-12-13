@@ -29,7 +29,7 @@ const card = cva(
       },
       // A background plugin draws on the window, so the card must not paint over it
       clear: {
-        true: "bg-transparent shadow-none",
+        true: "bg-transparent shadow-none [--scroll-fade-bg:transparent]",
       },
     },
   },
@@ -102,6 +102,7 @@ export const DocumentArea: Component<DocumentAreaProps> = (props) => {
               <PluginBackground />
               <Show when={props.findMode() !== "closed"}>
                 <FindBar
+                  class={props.immersive() ? "top-title-bar" : undefined}
                   showReplace={props.findMode() === "replace"}
                   options={props.searchOptions()}
                   matchStats={props.matchStats()}

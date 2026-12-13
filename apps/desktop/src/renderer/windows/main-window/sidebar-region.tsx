@@ -7,6 +7,7 @@ import {
   SidebarPanel,
   SidebarSlot,
   type SidebarMode,
+  type SidebarPresentation,
   type SidebarRail,
 } from "@/features/sidebar/sidebar";
 import type { SidebarControl } from "@/features/sidebar/sidebar-control";
@@ -19,6 +20,7 @@ interface SidebarRegionProps {
   split: boolean;
   startShown: boolean;
   endShown: boolean;
+  presentation: SidebarPresentation;
   startWidth: number;
   endWidth: number;
   startMaxWidth: number;
@@ -46,6 +48,8 @@ export const SidebarRegion: Component<SidebarRegionProps> = (props) => {
       <SidebarSlot
         side="start"
         shown={props.startShown}
+        immersive={props.immersive}
+        presentation={props.presentation}
         width={props.startWidth}
         maxWidth={props.startMaxWidth}
         label={t().sidebar.folder}
@@ -95,6 +99,8 @@ export const SidebarRegion: Component<SidebarRegionProps> = (props) => {
         <SidebarSlot
           side="end"
           shown={props.endShown}
+          immersive={props.immersive}
+          presentation={props.presentation}
           width={props.endWidth}
           maxWidth={props.endMaxWidth}
           label={t().sidebar.outline}

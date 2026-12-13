@@ -1,6 +1,7 @@
 import { t } from "@pupitre/i18n/solid";
 import { cn, IconButton, ScrollView, SegmentedControl, ToggleIconButton } from "@pupitre/ui";
 import type { JSX } from "@solidjs/web";
+import { cva } from "class-variance-authority";
 import { Number as EffectNumber } from "effect";
 import { ChevronRight, Folder, ListTree, Pin } from "lucide-solid";
 import { createSignal, type Component, Show } from "solid-js";
@@ -9,6 +10,7 @@ import { SIDEBAR_WIDTH, type SidebarSide } from "@/lib/sidebar";
 import type { SidebarControl } from "./sidebar-control";
 
 export type SidebarMode = "outline" | "folder";
+export type SidebarPresentation = "docked" | "overlay";
 
 /** The strip left at the edge of a classic window while a sidebar is collapsed. */
 export const SIDEBAR_RAIL_WIDTH = 24;
@@ -21,9 +23,64 @@ export interface SidebarRail {
 
 const KEYBOARD_STEP = 16;
 
+const sidebarSlot = cva("overflow-hidden print:hidden", {
+  variants: {
+    presentation: {
+      docked: "relative shrink-0",
+      overlay:
+        "absolute inset-y-0 z-20 border-border/30 bg-surface-0 pt-title-bar pb-(--pref-immersive-gap) will-change-[translate,opacity]",
+    },
+    immersive: { true: "", false: "" },
+    side: { start: "", end: "" },
+    shown: { true: "", false: "" },
+    dragging: { true: "", false: "" },
+  },
+  compoundVariants: [
+    {
+      presentation: "docked",
+      immersive: true,
+      class: "pt-title-bar",
+    },
+    {
+      presentation: "overlay",
+      dragging: false,
+      class: "transition-[translate,opacity] duration-sheet ease-out-expo",
+    },
+    {
+      presentation: "overlay",
+      side: "start",
+      class: "inset-s-0 border-e-hairline",
+    },
+    {
+      presentation: "overlay",
+      side: "end",
+      class: "inset-e-0 border-s-hairline",
+    },
+    {
+      presentation: "overlay",
+      shown: true,
+      class: "pointer-events-auto translate-x-0 opacity-100",
+    },
+    {
+      presentation: "overlay",
+      shown: false,
+      side: "start",
+      class: "pointer-events-none -translate-x-full opacity-0 rtl:translate-x-full",
+    },
+    {
+      presentation: "overlay",
+      shown: false,
+      side: "end",
+      class: "pointer-events-none translate-x-full opacity-0 rtl:-translate-x-full",
+    },
+  ],
+});
+
 interface SidebarSlotProps {
   side: SidebarSide;
   shown: boolean;
+  immersive: boolean;
+  presentation: SidebarPresentation;
   width: number;
   /** The widest this sidebar may be while the pair leaves the document its room. */
   maxWidth: number;
@@ -36,13 +93,15 @@ interface SidebarSlotProps {
 }
 
 /**
- * Where a sidebar sits next to the document. Its outer width is driven by the inherited
- * `--sidebar-*-width` property on the window content row (animated there in lockstep with the
- * document's optical centering); `data-resizing` pauses that transition while dragging.
+ * Where a sidebar sits next to the document. When the viewport has free margin on both sides of
+ * the reading column, immersive sidebars float as GPU-composited overlays (`translate` + `opacity`)
+ * so opening or closing never triggers layout or CodeMirror re-measurement; on narrow viewports or
+ * classic windows they dock beside the document card instead.
  */
 export const SidebarSlot: Component<SidebarSlotProps> = (props) => {
   const [dragging, setDragging] = createSignal(false);
-  const folded = () => !props.shown && props.rail !== undefined;
+  const overlay = () => props.presentation === "overlay";
+  const folded = () => !overlay() && !props.shown && props.rail !== undefined;
   const shownWidth = () => Math.min(props.width, props.maxWidth);
   const resize = (width: number) =>
     props.onWidthChange(
@@ -55,15 +114,26 @@ export const SidebarSlot: Component<SidebarSlotProps> = (props) => {
   const fromEdge = (clientX: number) =>
     props.side === "start" ? distanceFromStart(clientX) : distanceFromEnd(clientX);
 
+  const containerWidth = () => {
+    if (overlay()) return `${shownWidth()}px`;
+    return props.side === "start" ? "var(--sidebar-start-width)" : "var(--sidebar-end-width)";
+  };
+
   return (
     <div
       // The resize handle belongs to the sidebar as far as the immersive window's hover goes
       data-sidebar={props.side}
       data-resizing={dragging() ? "" : undefined}
       style={{
-        width: props.side === "start" ? "var(--sidebar-start-width)" : "var(--sidebar-end-width)",
+        width: containerWidth(),
       }}
-      class="relative shrink-0 overflow-hidden print:hidden"
+      class={sidebarSlot({
+        presentation: props.presentation,
+        immersive: props.immersive,
+        side: props.side,
+        shown: props.shown,
+        dragging: dragging(),
+      })}
     >
       <div class="h-full" inert={!props.shown} style={{ width: `${shownWidth()}px` }}>
         {props.children}
@@ -130,7 +200,7 @@ const SidebarFrame: Component<{
 }> = (props) => (
   <aside
     class={cn(
-      "flex size-full shrink-0 flex-col bg-surface-0 text-xs select-none print:hidden",
+      "flex size-full shrink-0 flex-col bg-surface-0 text-xs select-none [--scroll-fade-bg:var(--ui-surface-0)] print:hidden",
       props.class,
     )}
   >

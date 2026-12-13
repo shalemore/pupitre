@@ -16,7 +16,12 @@ const GIVE_WAY = ["count"];
  * caption buttons drawn here instead. Its height is the titleBar token, built from the constant the
  * main process gives the native buttons and the traffic lights.
  */
-export const TitleBar: ParentComponent<{ class?: string; folded?: boolean }> = (props) => {
+export const TitleBar: ParentComponent<{
+  class?: string;
+  folded?: boolean;
+  /** Floats over the top edge with GPU `translate` so folding never reflows the document below. */
+  floating?: boolean;
+}> = (props) => {
   const side = desktop.initialState.captionSide;
   // macOS keeps its traffic lights in the native bar, on the left, as the drawn buttons can
   const layoutSide = side ?? (desktop.platform === "darwin" ? "left" : undefined);
@@ -78,7 +83,10 @@ export const TitleBar: ParentComponent<{ class?: string; folded?: boolean }> = (
       inert={props.folded}
       class={cn(
         // The horizontal padding comes from .app-title-bar, which leaves room for the caption buttons
-        "app-title-bar flex h-title-bar w-full shrink-0 items-center gap-2 overflow-hidden bg-surface-0 text-xs transition-[height] duration-sheet ease-out-expo select-none data-folded:h-0 print:hidden",
+        "app-title-bar flex h-title-bar w-full shrink-0 items-center gap-2 overflow-hidden bg-surface-0 text-xs duration-sheet ease-out-expo select-none print:hidden",
+        props.floating
+          ? "absolute inset-x-0 top-0 z-30 border-b-hairline border-border/30 transition-[translate,opacity] data-folded:pointer-events-none data-folded:-translate-y-full data-folded:opacity-0"
+          : "transition-[height] data-folded:h-0",
         props.class,
       )}
     >

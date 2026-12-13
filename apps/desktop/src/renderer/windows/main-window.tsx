@@ -8,6 +8,8 @@ import { desktop } from "@pupitre/desktop-api/client";
 import { t } from "@pupitre/i18n/solid";
 import { headingKey, type OutlineHeading } from "@pupitre/markdown";
 import type { PluginDocumentInfo } from "@pupitre/plugin-sdk";
+import { CONTENT_WIDTHS } from "@pupitre/settings";
+import { cn } from "@pupitre/ui";
 import { messageOf } from "@pupitre/utils";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { cva } from "class-variance-authority";
@@ -28,7 +30,12 @@ import type { MarkdownEditorHandle } from "@/features/editor/markdown-editor";
 import type { MatchStats, SearchOptions } from "@/features/editor/search";
 import { FolderTree } from "@/features/sidebar/folder-tree";
 import { OutlineList } from "@/features/sidebar/outline-list";
-import { SIDEBAR_RAIL_WIDTH, type SidebarMode, type SidebarRail } from "@/features/sidebar/sidebar";
+import {
+  SIDEBAR_RAIL_WIDTH,
+  type SidebarMode,
+  type SidebarPresentation,
+  type SidebarRail,
+} from "@/features/sidebar/sidebar";
 import { createSidebarControl } from "@/features/sidebar/sidebar-control";
 import { createDocumentSession } from "@/lib/document/session";
 import { isolateFileName } from "@/lib/file";
@@ -50,23 +57,33 @@ import { createSidebarWidths } from "./main-window/sidebar-widths";
 import { WordCount } from "./main-window/word-count";
 import { barDivider, windowFrame } from "./window-chrome";
 
+/** Breathing room kept between a floating sidebar and the centered reading column (1.5rem per side, clearing the 1.25rem fold gutter). */
+const OVERLAY_CLEARANCE_REM = 3;
+const ROOT_FONT_PX = 16;
+
 /**
- * The row the card and the sidebars stand in. Animating `--sidebar-*-width` here keeps both
- * sidebar widths and the document's optical centering (preferences.css) locked to one clock;
- * `has-[[data-resizing]]:transition-none` disables it while a resize handle is dragged.
+ * The row the card and the sidebars stand in. Wide immersive viewports float both sidebars as
+ * GPU-composited overlays (`translate` + `opacity`, zero reflow); narrow viewports and classic
+ * windows dock them in flow and animate `--sidebar-*-width` in lockstep with optical centering.
  */
 const content = cva(
-  "flex min-h-0 flex-1 overflow-hidden transition-[--sidebar-start-width,--sidebar-end-width] duration-sheet ease-out-expo has-[[data-resizing]]:transition-none print:block print:overflow-visible",
+  "relative flex min-h-0 flex-1 overflow-hidden print:block print:overflow-visible",
   {
     variants: {
       immersive: {
-        true: "gap-(--pref-immersive-gap) py-(--pref-immersive-gap) ps-0 print:p-0",
+        true: "gap-(--pref-immersive-gap) py-(--pref-immersive-gap) print:p-0",
+      },
+      floating: {
+        true: "",
+        false:
+          "transition-[--sidebar-start-width,--sidebar-end-width] duration-sheet ease-out-expo has-[[data-resizing]]:transition-none",
       },
       split: { true: "", false: "" },
     },
     compoundVariants: [
-      { immersive: true, split: true, class: "pe-0" },
-      { immersive: true, split: false, class: "pe-(--pref-immersive-gap)" },
+      { immersive: true, floating: true, class: "px-(--pref-immersive-gap)" },
+      { immersive: true, floating: false, split: true, class: "px-0" },
+      { immersive: true, floating: false, split: false, class: "ps-0 pe-(--pref-immersive-gap)" },
     ],
   },
 );
@@ -281,14 +298,30 @@ export const MainWindow: Component = () => {
   });
   const [contentArea, setContentArea] = createSignal<HTMLDivElement>();
 
-  // Single source of truth for sidebar widths: passed as animated CSS variables on `content` so
-  // both SidebarSlot widths and the reading column's optical centering stay frame-locked.
+  // Float both sidebars on GPU-only `translate` when the viewport leaves enough margin on each
+  // side of the centered reading column; dock in flow on narrow windows, `full` content width, or
+  // classic mode. Kept independent of file kind so switching between code and Markdown never jumps.
+  const sidebarPresentation = createMemo<SidebarPresentation>(() => {
+    if (!isImmersive()) return "docked";
+    const columnSpec = CONTENT_WIDTHS[settings().contentWidth];
+    if (columnSpec === "none") return "docked";
+    const columnPx = (Number.parseFloat(columnSpec) + OVERLAY_CLEARANCE_REM) * ROOT_FONT_PX;
+    const sideFreeSpace = (viewportWidth() - columnPx) / 2;
+    const needed = Math.max(
+      startSidebarWanted() ? startWidth() : 0,
+      endSidebarWanted() ? endWidth() : 0,
+    );
+    return sideFreeSpace >= needed ? "overlay" : "docked";
+  });
+
+  // Single source of truth for docked sidebar widths: read by both SidebarSlot and preferences.css.
   const slotWidth = (
     shown: boolean,
     width: number,
     maxWidth: number,
     rail: SidebarRail | undefined,
   ): number => {
+    if (sidebarPresentation() === "overlay") return 0;
     if (shown) return Math.min(width, maxWidth);
     return rail !== undefined ? SIDEBAR_RAIL_WIDTH : 0;
   };
@@ -720,11 +753,14 @@ export const MainWindow: Component = () => {
     <div
       data-window-style={settings().windowStyle}
       onPointerMove={(event) => chrome.onPointerMove(event)}
-      class={windowFrame({ immersive: isImmersive() })}
+      class={cn(windowFrame({ immersive: isImmersive() }), "relative")}
     >
       <PopupLayer />
-      {/* Folding the title bar away animates its height, and the card moves up into the room */}
-      <TitleBar folded={!chrome.titleBarVisible()} class={barDivider({ classic: !isImmersive() })}>
+      <TitleBar
+        folded={!chrome.titleBarVisible()}
+        floating={isImmersive()}
+        class={barDivider({ classic: !isImmersive() })}
+      >
         <MainTitleContent
           tabsShown={tabBarShown()}
           fileName={session.activeDocument() === undefined ? undefined : session.fileName()}
@@ -748,13 +784,18 @@ export const MainWindow: Component = () => {
           "--sidebar-start-width": `${startSlotWidth()}px`,
           "--sidebar-end-width": `${endSlotWidth()}px`,
         }}
-        class={content({ immersive: isImmersive(), split: split() })}
+        class={content({
+          immersive: isImmersive(),
+          floating: sidebarPresentation() === "overlay",
+          split: split(),
+        })}
       >
         <SidebarRegion
           immersive={isImmersive()}
           split={split()}
           startShown={chrome.sidebarVisible()}
           endShown={chrome.endSidebarVisible()}
+          presentation={sidebarPresentation()}
           startWidth={startWidth()}
           endWidth={endWidth()}
           startMaxWidth={startMaxWidth()}
