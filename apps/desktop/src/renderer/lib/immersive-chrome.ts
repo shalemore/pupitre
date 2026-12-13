@@ -52,6 +52,8 @@ export function createImmersiveChrome(options: ChromeOptions) {
   const titleBarVisible = () => visibility().titleBar;
   const sidebarVisible = () => visibility().startSidebar;
   const endSidebarVisible = () => visibility().endSidebar;
+  const needsWheelIntercept = () =>
+    options.canFold() && titleBarVisible() && sidebarVisible() && endSidebarVisible();
 
   // The traffic lights belong to the title bar
   if (isMacOS) {
@@ -72,6 +74,7 @@ export function createImmersiveChrome(options: ChromeOptions) {
     titleBarVisible,
     sidebarVisible,
     endSidebarVisible,
+    needsWheelIntercept,
     hide,
     show,
     /** Keeps the chrome unfolded until the user writes or scrolls, for a pick made in it. */
@@ -81,8 +84,8 @@ export function createImmersiveChrome(options: ChromeOptions) {
       const target = event.target instanceof Element ? event.target : null;
       // A sidebar scrolls on its own; folding the chrome under a pointer that reads it would move the list
       if (target?.closest("[data-sidebar]")) return false;
-      const port = target?.closest<HTMLElement>("[data-scroll-view]");
-      const atTop = port !== null && port !== undefined && port.scrollTop <= 0;
+      const port = target ? target.closest<HTMLElement>("[data-scroll-view]") : null;
+      const atTop = port !== null && port.scrollTop <= 0;
       const pushing = event.deltaY < 0 && atTop;
       if (!pushing) {
         pushed = 0;

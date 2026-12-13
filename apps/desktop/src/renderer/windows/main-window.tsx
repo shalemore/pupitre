@@ -12,7 +12,15 @@ import { messageOf } from "@pupitre/utils";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { cva } from "class-variance-authority";
 import { Number as EffectNumber } from "effect";
-import { createEffect, createMemo, createSignal, onSettled, Show, type Component } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onSettled,
+  Show,
+  type Component,
+} from "solid-js";
 import { isInsideFolder } from "@shared/paths";
 import { PopupLayer } from "@/components/popup-layer";
 import { TitleBar } from "@/components/title-bar";
@@ -267,7 +275,7 @@ export const MainWindow: Component = () => {
     startRoom: () => (startSidebarWanted() ? startWidth() : 0),
     endRoom: () => (endSidebarWanted() ? endWidth() : 0),
   });
-  let contentArea: HTMLDivElement | undefined;
+  const [contentArea, setContentArea] = createSignal<HTMLDivElement>();
   // A menu pick is an interaction with the chrome; it stays unfolded until the pointer moves again,
   // rather than folding under the pointer that is still where the picked entry was
   const handleMenuOpenChange = (open: boolean) => {
@@ -580,26 +588,32 @@ export const MainWindow: Component = () => {
     }
   };
 
+  // Capture only while chrome is fully unfolded at the top; passive otherwise so compositor scrolling stays unblocked
+  let unlistenWheel: (() => void) | undefined;
+  onCleanup(() => unlistenWheel?.());
+  createEffect(
+    () => ({ area: contentArea(), intercept: chrome.needsWheelIntercept() }),
+    ({ area, intercept }) => {
+      unlistenWheel?.();
+      unlistenWheel = undefined;
+      if (area === undefined) return;
+      unlistenWheel = listen(
+        area,
+        "wheel",
+        (event) => {
+          if (!chrome.onWheel(event) || !intercept) return;
+          event.preventDefault();
+          event.stopPropagation();
+        },
+        { capture: true, passive: !intercept },
+      );
+    },
+  );
+
   onSettled(() => {
     loadPlugins();
     setupPluginStyles();
     const cleanups: (() => void)[] = [];
-    // Capture, so the wheel that folds the chrome does not also scroll the document under it
-    const area = contentArea;
-    if (area !== undefined) {
-      cleanups.push(
-        listen(
-          area,
-          "wheel",
-          (event) => {
-            if (!chrome.onWheel(event)) return;
-            event.preventDefault();
-            event.stopPropagation();
-          },
-          { capture: true, passive: false },
-        ),
-      );
-    }
     void session.restoreOnStartup();
     // The editor is a chunk of its own; fetch it while the welcome screen is idle, so the first
     // document does not wait for both the file and the code that shows it
@@ -638,49 +652,49 @@ export const MainWindow: Component = () => {
       }),
     );
 
-    let lastDocSnapshot: { id: number; path: string | undefined; dirty: boolean } | undefined;
-    createEffect(
-      () => {
-        const doc = session.activeDocument();
-        if (doc === undefined) return undefined;
-        return {
-          id: doc.id,
-          path: doc.path,
-          dirty: session.isDirty(),
-          title: session.fileName(),
-        };
-      },
-      (current) => {
-        if (current === undefined) {
-          lastDocSnapshot = undefined;
-          return;
-        }
-        const hasReader = plugins().some(
-          (plugin) => plugin.enabled && plugin.granted.includes("document:read"),
-        );
-        const prev = lastDocSnapshot;
-        lastDocSnapshot = { id: current.id, path: current.path, dirty: current.dirty };
-        if (!hasReader) return;
-        const info: PluginDocumentInfo = {
-          path: current.path ?? null,
-          title: current.title,
-          dirty: current.dirty,
-        };
-        if (prev === undefined || prev.id !== current.id || prev.path !== current.path) {
-          void desktop.invoke("plugins:document-event", { event: "open", info });
-        } else if (prev.dirty && !current.dirty) {
-          void desktop.invoke("plugins:document-event", { event: "save", info });
-        } else {
-          void desktop.invoke("plugins:document-event", { event: "change", info });
-        }
-      },
-    );
-
     return () => {
       for (const cleanup of cleanups) cleanup();
       session.dispose();
     };
   });
+
+  let lastDocSnapshot: { id: number; path: string | undefined; dirty: boolean } | undefined;
+  createEffect(
+    () => {
+      const doc = session.activeDocument();
+      if (doc === undefined) return undefined;
+      return {
+        id: doc.id,
+        path: doc.path,
+        dirty: session.isDirty(),
+        title: session.fileName(),
+      };
+    },
+    (current) => {
+      if (current === undefined) {
+        lastDocSnapshot = undefined;
+        return;
+      }
+      const hasReader = plugins().some(
+        (plugin) => plugin.enabled && plugin.granted.includes("document:read"),
+      );
+      const prev = lastDocSnapshot;
+      lastDocSnapshot = { id: current.id, path: current.path, dirty: current.dirty };
+      if (!hasReader) return;
+      const info: PluginDocumentInfo = {
+        path: current.path ?? null,
+        title: current.title,
+        dirty: current.dirty,
+      };
+      if (prev === undefined || prev.id !== current.id || prev.path !== current.path) {
+        void desktop.invoke("plugins:document-event", { event: "open", info });
+      } else if (prev.dirty && !current.dirty) {
+        void desktop.invoke("plugins:document-event", { event: "save", info });
+      } else {
+        void desktop.invoke("plugins:document-event", { event: "change", info });
+      }
+    },
+  );
 
   return (
     <div
@@ -706,7 +720,7 @@ export const MainWindow: Component = () => {
       </TitleBar>
 
       <div
-        ref={(element) => (contentArea = element)}
+        ref={(element) => setContentArea(element)}
         onKeyDown={(event) => {
           if (!event.ctrlKey && !event.metaKey && !event.altKey) chrome.hide();
         }}
